@@ -69,8 +69,8 @@ static const LaunchTile kLaunchTiles[] = {
     {L"App: Package Store (winget)",      "store",           L"ms-windows-store:"},
     {L"App: Native WIC Photo Viewer",     "photos",          L"ms-photos:"},
     {L"App: Safe Local File Search",      "search",          L"search-ms:"},
-    // Classic CPL shortcut
-    {L"Classic Control Panel",            "__cpl__",         L"control.exe"},
+    // Classic CPL & Taskbar Companion
+    {L"Start Taskbar Tray Companion",     "tray",            L""},
 };
 
 struct HubState {
@@ -196,7 +196,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             ti.pszText = const_cast<wchar_t*>(L"Registry Installer & Status");
             TabCtrl_InsertItem(st->tab, 2, &ti);
 
-            st->status = CreateWindowExW(0, STATUSCLASSNAMEW, L"Ready — Win32Bridge v1.0.0",
+            st->status = CreateWindowExW(0, STATUSCLASSNAMEW, L"Ready — Win32Bridge v1.1.0",
                                          WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                                          0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(ID_STATUS), st->hInst, nullptr);
 

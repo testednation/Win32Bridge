@@ -1,6 +1,7 @@
 #ifdef _WIN32
 
 #include "w32b/applets.h"
+#include "w32b/wifi_xml.h"
 #include "w32b/win32_ui.h"
 
 #include <windows.h>
@@ -30,12 +31,15 @@ struct FlyoutNet {
     std::wstring profile;
     DWORD signal = 0;
     bool connected = false;
+    bool secured = false;
+    bool wpa3 = false;
 };
 
 struct NetFlyoutState {
     HINSTANCE hInst = nullptr;
     HWND list = nullptr;
     HMODULE wlan_mod = nullptr;
+    bool in_modal_dialog = false;
     std::vector<FlyoutNet> nets;
 
     ~NetFlyoutState() {
@@ -82,10 +86,13 @@ void load_networks(NetFlyoutState* st) {
                     fn.profile = net.strProfileName;
                     fn.signal = net.wlanSignalQuality;
                     fn.connected = (net.dwFlags & WLAN_AVAILABLE_NETWORK_CONNECTED) != 0;
+                    fn.secured = net.bSecurityEnabled != FALSE;
+                    fn.wpa3 = (net.dot11DefaultAuthAlgorithm >= 8);
                     st->nets.push_back(fn);
 
                     std::wstring row = (fn.connected ? L"[*] " : L"    ") + fn.ssid +
-                                       L"   (" + std::to_wstring(fn.signal) + L"%)";
+                                       L"   (" + std::to_wstring(fn.signal) + L"%" +
+                                       (fn.secured ? L", Secured)" : L", Open)");
                     SendMessageW(st->list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(row.c_str()));
                 }
                 pFree(nl);
@@ -98,6 +105,61 @@ void load_networks(NetFlyoutState* st) {
     if (st->nets.empty()) {
         SendMessageW(st->list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"No wireless networks detected."));
     }
+}
+
+void connect_flyout_selected(NetFlyoutState* st, HWND hwnd) {
+    int sel = static_cast<int>(SendMessageW(st->list, LB_GETCURSEL, 0, 0));
+    if (sel < 0 || static_cast<size_t>(sel) >= st->nets.size() || !st->wlan_mod) return;
+
+    const auto& n = st->nets[static_cast<size_t>(sel)];
+    auto pOpen = reinterpret_cast<decltype(&WlanOpenHandle)>(GetProcAddress(st->wlan_mod, "WlanOpenHandle"));
+    auto pConn = reinterpret_cast<decltype(&WlanConnect)>(GetProcAddress(st->wlan_mod, "WlanConnect"));
+    auto pSetP = reinterpret_cast<decltype(&WlanSetProfile)>(GetProcAddress(st->wlan_mod, "WlanSetProfile"));
+    auto pClose = reinterpret_cast<decltype(&WlanCloseHandle)>(GetProcAddress(st->wlan_mod, "WlanCloseHandle"));
+    if (!pOpen || !pConn || !pClose) return;
+
+    std::wstring profile_to_use = n.profile;
+    std::wstring xml_to_set;
+
+    if (profile_to_use.empty()) {
+        std::wstring ssid, pass;
+        int sec_type = 1;
+        bool auto_conn = true, hidden = false;
+        st->in_modal_dialog = true;
+        bool ok = prompt_wifi_profile_dialog(st->hInst, hwnd, n.ssid, n.secured, n.wpa3,
+                                             ssid, pass, sec_type, auto_conn, hidden);
+        st->in_modal_dialog = false;
+        if (!ok) return;
+
+        WifiProfileSpec spec;
+        spec.ssid = wide_to_utf8(ssid);
+        spec.passphrase = wide_to_utf8(pass);
+        spec.security = (sec_type == 0) ? WifiSecurityType::Open
+                      : (sec_type == 2) ? WifiSecurityType::Wpa3Personal
+                                        : WifiSecurityType::Wpa2Personal;
+        spec.auto_connect = auto_conn;
+        spec.hidden_ssid = hidden;
+        std::string xml_utf8 = generate_wlan_profile_xml(spec);
+        if (xml_utf8.empty()) return;
+        xml_to_set = utf8_to_wide(xml_utf8);
+        profile_to_use = ssid;
+    }
+
+    DWORD ver = 0;
+    HANDLE c = nullptr;
+    if (pOpen(2, nullptr, &ver, &c) == ERROR_SUCCESS) {
+        if (!xml_to_set.empty() && pSetP) {
+            DWORD reason = 0;
+            pSetP(c, &n.guid, 0, xml_to_set.c_str(), nullptr, TRUE, nullptr, &reason);
+        }
+        WLAN_CONNECTION_PARAMETERS p = {};
+        p.wlanConnectionMode = wlan_connection_mode_profile;
+        p.strProfile = profile_to_use.c_str();
+        p.dot11BssType = dot11_BSS_type_any;
+        pConn(c, &n.guid, &p, nullptr);
+        pClose(c, nullptr);
+    }
+    load_networks(st);
 }
 
 LRESULT CALLBACK nf_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -135,10 +197,14 @@ LRESULT CALLBACK nf_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
 
         case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE) DestroyWindow(hwnd);
+            if (LOWORD(wp) == WA_INACTIVE && st && !st->in_modal_dialog) DestroyWindow(hwnd);
             return 0;
 
         case WM_COMMAND:
+            if (LOWORD(wp) == ID_NF_LIST && HIWORD(wp) == LBN_DBLCLK) {
+                connect_flyout_selected(st, hwnd);
+                return 0;
+            }
             switch (LOWORD(wp)) {
                 case ID_NF_CLOSE:
                     DestroyWindow(hwnd);
@@ -147,28 +213,9 @@ LRESULT CALLBACK nf_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     launch_sibling_exe(L"Win32Bridge.exe", L"--applet wifi");
                     DestroyWindow(hwnd);
                     break;
-                case ID_NF_CONNECT: {
-                    int sel = static_cast<int>(SendMessageW(st->list, LB_GETCURSEL, 0, 0));
-                    if (sel >= 0 && static_cast<size_t>(sel) < st->nets.size() && st->wlan_mod) {
-                        const auto& n = st->nets[static_cast<size_t>(sel)];
-                        auto pOpen = reinterpret_cast<decltype(&WlanOpenHandle)>(GetProcAddress(st->wlan_mod, "WlanOpenHandle"));
-                        auto pConn = reinterpret_cast<decltype(&WlanConnect)>(GetProcAddress(st->wlan_mod, "WlanConnect"));
-                        auto pClose = reinterpret_cast<decltype(&WlanCloseHandle)>(GetProcAddress(st->wlan_mod, "WlanCloseHandle"));
-                        if (pOpen && pConn && pClose && !n.profile.empty()) {
-                            DWORD ver = 0;
-                            HANDLE c = nullptr;
-                            if (pOpen(2, nullptr, &ver, &c) == ERROR_SUCCESS) {
-                                WLAN_CONNECTION_PARAMETERS p = {};
-                                p.wlanConnectionMode = wlan_connection_mode_profile;
-                                p.strProfile = n.profile.c_str();
-                                p.dot11BssType = dot11_BSS_type_any;
-                                pConn(c, &n.guid, &p, nullptr);
-                                pClose(c, nullptr);
-                            }
-                        }
-                    }
+                case ID_NF_CONNECT:
+                    connect_flyout_selected(st, hwnd);
                     break;
-                }
                 case ID_NF_DISCONNECT: {
                     int sel = static_cast<int>(SendMessageW(st->list, LB_GETCURSEL, 0, 0));
                     if (sel >= 0 && static_cast<size_t>(sel) < st->nets.size() && st->wlan_mod) {

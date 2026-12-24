@@ -98,7 +98,7 @@ int dispatch_uri(const std::wstring& raw_wuri, const w32b::UserConfig& cfg) {
 }
 
 void print_help() {
-    printf("Win32Bridge Protocol Dispatcher (msdispatch.exe)\n"
+    printf("Win32Bridge Protocol Dispatcher (msdispatch.exe v1.1.0)\n"
            "Usage:\n"
            "  msdispatch.exe <ms-uri>             Dispatch a Windows ms-* URI\n"
            "  msdispatch.exe --install            Install HKCU protocol overrides (with backup)\n"
@@ -107,6 +107,7 @@ void print_help() {
            "  msdispatch.exe --list               List all built-in routes\n"
            "  msdispatch.exe --test <ms-uri>      Dry-run URI resolution without launching\n"
            "  msdispatch.exe --export-reg <file>  Export HKCU .reg file\n"
+           "  msdispatch.exe --tray               Launch Taskbar Tray Companion & click interceptor\n"
            "  msdispatch.exe --hub                Open Win32Bridge Control Center GUI\n");
 }
 
@@ -134,6 +135,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         print_help();
     } else if (arg1 == L"--hub") {
         w32b::launch_sibling_exe(L"Win32Bridge.exe", L"");
+    } else if (arg1 == L"--tray") {
+        w32b::launch_sibling_exe(L"Win32Bridge.exe", L"--tray");
     } else if (arg1 == L"--install") {
         attach_parent_console_if_present();
         int count = 0;

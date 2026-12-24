@@ -10,8 +10,20 @@ namespace w32b {
 // Entry points for every built-in Win32 applet, shell flyout, and inbox app replacement.
 // Each returns an exit code after running its own Win32 message loop.
 
-// Main Control Center Hub
+// Main Control Center Hub & Resident Taskbar Tray Companion
 int run_hub_window(HINSTANCE hInst);
+int run_tray_companion(HINSTANCE hInst);
+
+// Shared native Win32 Wi-Fi WPA2/WPA3/Open passphrase & profile creator modal dialog
+bool prompt_wifi_profile_dialog(HINSTANCE hInst, HWND parent,
+                                const std::wstring& default_ssid,
+                                bool default_secured,
+                                bool default_wpa3,
+                                std::wstring& out_ssid,
+                                std::wstring& out_passphrase,
+                                int& out_sec_type, // 0=Open, 1=WPA2-PSK, 2=WPA3-SAE
+                                bool& out_auto_connect,
+                                bool& out_hidden);
 
 // Settings Gap-Fill Applets (src/applets/)
 int run_applet_wifi(HINSTANCE hInst, const std::wstring& uri);

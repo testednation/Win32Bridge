@@ -1,28 +1,43 @@
-# Win32Bridge
+# Win32Bridge (v1.1.0)
 
 **Win32Bridge** is a zero-dependency C/C++17 native Win32 replacement suite for Windows 8, 8.1, 10, and 11 `ms-*://` URI protocols — replacing `SystemSettings.exe`, `ShellExperienceHost.exe`, WebView2 flyouts, and inbox UWP/Store apps with fast, lightweight native Win32 tools.
 
 ## Highlights
 
 * **Zero external runtime dependencies**: Statically linked Win32 C++17 binaries importing **only** stock Windows system DLLs (no UWP, no WinUI/XAML, no WebView2, no .NET, no MinGW/VC++ redistributables).
+* **Unified Installer & Portable Archives**: Shipped as a single Unified Inno Setup Installer (`Win32Bridge-v1.1.0-Setup.exe`, auto-selecting x64/x86) plus portable Win64/Win32 ZIP builds (both MSVC and MinGW-w64).
 * **Two-binary architecture**:
-  * `msdispatch.exe` — Ultra-lightweight protocol router & CLI (`< 200 KB`), dispatching `ms-*` URIs directly to classic Control Panel CPLs/MSCs, your default Win32 browser, silent security/bloat stubs, or `Win32Bridge.exe` applets.
-  * `Win32Bridge.exe` — Classic Win32 Control Center hub + **16 native Win32 applets, Shell Flyouts, and Inbox App replacements**.
-* **Safe reversible Registry Manager**: Installs per-user (`HKCU\Software\Classes\<scheme>`) overrides (including clearing `DelegateExecute` for `ms-settings:`), automatically saves pre-install snapshots to `%APPDATA%\Win32Bridge\backups\`, exports offline `.reg` files, and restores Windows defaults in one click.
+  * `msdispatch.exe` — Ultra-lightweight protocol router & CLI, dispatching `ms-*` URIs directly to classic Control Panel CPLs/MSCs, your default Win32 browser, silent security/bloat stubs, or `Win32Bridge.exe` applets.
+  * `Win32Bridge.exe` — Classic Win32 Control Center hub, **Taskbar Tray Companion (`--tray`)**, and **16 native Win32 applets, Shell Flyouts, and Inbox App replacements**.
+* **Safe reversible Registry Manager**: Installs per-user (`HKCU\Software\Classes\<scheme>`) overrides (including clearing `DelegateExecute` for `ms-settings:`), automatically saves pre-install snapshots to `%APPDATA%\Win32Bridge\backups\`, exports offline `.reg` files, and restores Windows defaults in one click (and automatically on uninstall).
+
+## What's New in v1.1.0
+
+* **Taskbar Tray Companion & Win10/11 Click Interceptor (`Win32Bridge.exe --tray`)**:
+  * Resident Win32 notification-area icon (`Shell_NotifyIconW`) surviving `explorer.exe` restarts (`TaskbarCreated`).
+  * Left-click opens **Quick Controls**, Middle-click opens **Available Networks**, Right-click opens full menu.
+  * Optional low-level taskbar hook (`WH_MOUSE_LL`) intercepting clicks on the Win10/11 taskbar **Quick Settings** cluster and **Clock** (hold `Shift` while clicking to bypass to stock Windows).
+  * Global hotkeys: `Ctrl+Alt+A` (Quick Controls), `Ctrl+Alt+N` (Wi-Fi Flyout), `Ctrl+Alt+S` (ScreenClip), `Ctrl+Alt+P` (Projection), `Ctrl+Alt+E` (Emoji Picker), `Ctrl+Alt+W` (Hub).
+  * One-click **Start with Windows** (`HKCU\...\Run`) toggle.
+* **Full WPA2-PSK / WPA3-SAE / Open Wi-Fi XML Profile Creator**:
+  * Native Win32 passphrase & hidden-network modal dialog integrated into both the **Wi-Fi Manager** applet and the **Available Networks** flyout.
+  * Generates standards-compliant `WLANProfile/v1` XML (with hex-encoded SSIDs, XML entity escaping, WPA3 `transitionMode`, and `nonBroadcast` support) and calls `WlanSetProfile` + `WlanConnect`, plus **Forget Profile** (`WlanDeleteProfile`).
+* **Unified Inno Setup 6 Installer (`Win32Bridge-v1.1.0-Setup.exe`)**:
+  * Installs x64 on 64-bit Windows and x86 on 32-bit Windows, with checkboxes to register `ms-*` handlers, enable Tray Companion at login, and automatically restore Windows defaults on uninstall.
 
 ## Included Win32 Replacements
 
 ### 1. Settings Gap-Fill Applets (`ms-settings:*` — 120+ pages routed)
 * **Classic CPL/MSC Direct Routes**: Automatically routes surviving Windows applets (`ncpa.cpl`, `mmsys.cpl`, `powercfg.cpl`, `timedate.cpl`, `intl.cpl`, `sysdm.cpl`, `appwiz.cpl`, `netplwiz.exe`, `lusrmgr.msc`, `diskmgmt.msc`, `cleanmgr.exe`, `rstrui.exe`, `slui.exe`, etc.).
-* **Wi-Fi & Network Manager** (`ms-settings:network-wifi`): Native `wlanapi.dll` + `iphlpapi.dll` scanner, Connect/Disconnect, adapter IPv4 overview, and quick links to `ncpa.cpl` / proxy / VPN.
+* **Wi-Fi & Network Manager** (`ms-settings:network-wifi`): Native `wlanapi.dll` + `iphlpapi.dll` scanner, WPA2/WPA3/Open XML profile creator (`WlanSetProfile`), Connect/Disconnect/Forget, adapter IPv4 overview, and quick links to `ncpa.cpl` / proxy / VPN.
 * **WASAPI Sound & Per-App Mixer** (`ms-settings:sound`, `ms-settings:apps-volume`): Native `IMMDeviceEnumerator` / `IAudioEndpointVolume` / `IAudioSessionManager2` master & per-application volume/mute controls.
 * **Display, Refresh Rate & Night Light** (`ms-settings:display`, `ms-settings:nightlight`): `EnumDisplayDevices` / `ChangeDisplaySettingsEx` resolution & refresh-rate switcher + GDI `SetDeviceGammaRamp` color warmth control.
 * **Classic Windows Update Client** (`ms-settings:windowsupdate*`): Native **WUA COM API** (`IUpdateSession`, `IUpdateSearcher`, `IUpdateDownloader`, `IUpdateInstaller`) for manual update checking, installation, and history viewing.
-* **Privacy & App Permissions** (`ms-settings:privacy*`): Direct GUI over `HKCU\...\CapabilityAccessManager\ConsentStore` (Camera, Microphone, Location, Contacts, Broad Filesystem, etc.) + Advertising ID toggle.
+* **Privacy & App Permissions** (`ms-settings:privacy*`): Direct GUI over `HKCU\...\CapabilityAccessManager\ConsentStore` + Advertising ID toggle.
 * **Bluetooth, Installed Apps & Startup Manager** (`ms-settings:bluetooth`, `ms-settings:appsfeatures`, `ms-settings:startupapps`): Native `BluetoothAPIs.dll` paired-device manager, Registry `Uninstall` (x64 + WOW6432Node) uninstaller, and `Run` startup manager.
 
 ### 2. Native Shell Flyouts
-* `ms-availablenetworks:` — Instant bottom-right Win32 Wi-Fi popup (`wlanapi.dll`).
+* `ms-availablenetworks:` — Instant bottom-right Win32 Wi-Fi popup (`wlanapi.dll` + WPA2/WPA3 passphrase prompt).
 * `ms-actioncenter:` / `ms-controlcenter:` — Bottom-right Quick Controls popup (WASAPI volume, DDC/CI `dxva2.dll` brightness with gamma fallback, Night Light toggle, Sleep, quick launchers).
 * `ms-projection:` — 4-mode Display Projection popup calling Win32 `SetDisplayConfig` (`SDC_TOPOLOGY_*`).
 * `ms-screenclip:` / `ms-screensketch:` — Fullscreen dimmed region screenshot clipper copying to clipboard (`CF_BITMAP`) + Shift-drag WIC PNG saving (`windowscodecs.dll`).
@@ -41,6 +56,7 @@
 
 ```bat
 msdispatch.exe --hub                 :: Launch Win32Bridge Control Center GUI
+msdispatch.exe --tray                :: Launch Taskbar Tray Companion & click interceptor
 msdispatch.exe --install             :: Backup & install HKCU protocol handlers
 msdispatch.exe --uninstall           :: Restore original Windows protocol defaults
 msdispatch.exe --status              :: Show active handler status for every ms-* scheme
@@ -55,10 +71,10 @@ msdispatch.exe "ms-settings:network-wifi"
 ### Linux Cross-Compile (MinGW-w64 Win64 & Win32 + Host Unit Tests)
 ```bash
 chmod +x scripts/build_all.sh
-./scripts/build_all.sh v1.0.0
+./scripts/build_all.sh v1.1.0
 ```
 
-### Windows Native (MSVC / Visual Studio)
+### Windows Native (MSVC / Visual Studio + Inno Setup 6)
 ```bat
 cmake -S . -B build-x64 -A x64
 cmake --build build-x64 --config Release

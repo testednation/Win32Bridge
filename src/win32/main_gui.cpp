@@ -14,6 +14,7 @@ namespace w32b {
 int dispatch_applet_by_id(HINSTANCE hInst, const std::string& applet_id, const std::wstring& uri) {
     std::string id = to_lower_ascii(applet_id);
     if (id.empty() || id == "hub")              return run_hub_window(hInst);
+    if (id == "tray")                           return run_tray_companion(hInst);
     if (id == "wifi")                           return run_applet_wifi(hInst, uri);
     if (id == "sound")                          return run_applet_sound(hInst, uri);
     if (id == "display")                        return run_applet_display(hInst, uri);
@@ -48,7 +49,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int) {
     if (argv) {
         for (int i = 1; i < argc; ++i) {
             std::wstring a = argv[i];
-            if (a == L"--applet" && i + 1 < argc) {
+            if (a == L"--tray") {
+                applet_id = "tray";
+            } else if (a == L"--applet" && i + 1 < argc) {
                 applet_id = w32b::wide_to_utf8(argv[++i]);
             } else if (a == L"--uri" && i + 1 < argc) {
                 uri = argv[++i];

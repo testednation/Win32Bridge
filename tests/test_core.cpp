@@ -1,6 +1,7 @@
 #include "w32b/config.h"
 #include "w32b/routes.h"
 #include "w32b/uri.h"
+#include "w32b/wifi_xml.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -175,12 +176,68 @@ static void test_config_ini_and_overrides() {
     CHECK(cfg2.overrides.size() == 3);
 }
 
+static void test_wifi_xml_profiles() {
+    // 1. WPA2-Personal with special XML characters in SSID & passphrase
+    w32b::WifiProfileSpec wpa2;
+    wpa2.ssid = "Cafe & <Home>";
+    wpa2.passphrase = "P@ss<123>&'\"";
+    wpa2.security = w32b::WifiSecurityType::Wpa2Personal;
+    wpa2.auto_connect = true;
+    std::string err;
+    std::string xml2 = w32b::generate_wlan_profile_xml(wpa2, &err);
+    CHECK(!xml2.empty());
+    CHECK(err.empty());
+    CHECK(xml2.find("<authentication>WPA2PSK</authentication>") != std::string::npos);
+    CHECK(xml2.find("<encryption>AES</encryption>") != std::string::npos);
+    CHECK(xml2.find("<name>Cafe &amp; &lt;Home&gt;</name>") != std::string::npos);
+    CHECK(xml2.find("<keyMaterial>P@ss&lt;123&gt;&amp;&apos;&quot;</keyMaterial>") != std::string::npos);
+    CHECK(xml2.find("<hex>" + w32b::to_hex_upper(wpa2.ssid) + "</hex>") != std::string::npos);
+
+    // 2. WPA3-Personal (SAE) + Hidden SSID + manual mode
+    w32b::WifiProfileSpec wpa3;
+    wpa3.ssid = "Lab6GHz";
+    wpa3.passphrase = "supersecretwpa3key";
+    wpa3.security = w32b::WifiSecurityType::Wpa3Personal;
+    wpa3.auto_connect = false;
+    wpa3.hidden_ssid = true;
+    std::string xml3 = w32b::generate_wlan_profile_xml(wpa3, &err);
+    CHECK(!xml3.empty());
+    CHECK(xml3.find("<authentication>WPA3SAE</authentication>") != std::string::npos);
+    CHECK(xml3.find("<nonBroadcast>true</nonBroadcast>") != std::string::npos);
+    CHECK(xml3.find("<connectionMode>manual</connectionMode>") != std::string::npos);
+    CHECK(xml3.find("transitionMode") != std::string::npos);
+
+    // 3. Open network (no sharedKey element)
+    w32b::WifiProfileSpec open_net;
+    open_net.ssid = "PublicGuest";
+    open_net.security = w32b::WifiSecurityType::Open;
+    std::string xml_open = w32b::generate_wlan_profile_xml(open_net, &err);
+    CHECK(!xml_open.empty());
+    CHECK(xml_open.find("<authentication>open</authentication>") != std::string::npos);
+    CHECK(xml_open.find("<encryption>none</encryption>") != std::string::npos);
+    CHECK(xml_open.find("<sharedKey>") == std::string::npos);
+
+    // 4. Validation failures
+    w32b::WifiProfileSpec short_pw;
+    short_pw.ssid = "TestNet";
+    short_pw.passphrase = "short";
+    short_pw.security = w32b::WifiSecurityType::Wpa2Personal;
+    CHECK(w32b::generate_wlan_profile_xml(short_pw, &err).empty());
+    CHECK(!err.empty());
+
+    w32b::WifiProfileSpec long_ssid;
+    long_ssid.ssid = std::string(33, 'A');
+    long_ssid.security = w32b::WifiSecurityType::Open;
+    CHECK(w32b::generate_wlan_profile_xml(long_ssid, &err).empty());
+}
+
 int main() {
     test_uri_parsing();
     test_edge_redirect();
     test_search_ms_security();
     test_routing_table();
     test_config_ini_and_overrides();
+    test_wifi_xml_profiles();
 
     if (g_failures == 0) {
         std::cout << "ALL WIN32BRIDGE CORE TESTS PASSED.\n";
