@@ -60,7 +60,7 @@ const std::vector<RouteEntry>& builtin_routes() {
         {"ms-settings", "troubleshoot",            RouteKind::ShellCommand,  ProtocolGroup::Settings, "eventvwr.msc", "System", "Event Viewer / Diagnostics"},
         {"ms-settings", "recovery",                RouteKind::ShellCommand,  ProtocolGroup::Settings, "rstrui.exe", "System", "System Restore / Recovery"},
         {"ms-settings", "remotedesktop",           RouteKind::ShellCommand,  ProtocolGroup::Settings, "control.exe sysdm.cpl,,5", "System", "Remote Desktop Properties"},
-        {"ms-settings", "clipboard",               RouteKind::BuiltInApplet, ProtocolGroup::Settings, "flyout-emoji", "System", "Clipboard & Symbols"},
+        {"ms-settings", "clipboard",               RouteKind::BuiltInApplet, ProtocolGroup::Settings, "clipboard", "System", "Native Win32 Clipboard History"},
         {"ms-settings", "crossdevice",             RouteKind::ShellCommand,  ProtocolGroup::Settings, "control.exe sysdm.cpl,,5", "System", "Shared Experiences"},
         {"ms-settings", "tabletmode",              RouteKind::ShellCommand,  ProtocolGroup::Settings, "control.exe desk.cpl", "System", "Tablet / Desktop Settings"},
         {"ms-settings", "deviceencryption",        RouteKind::ShellCommand,  ProtocolGroup::Settings, "control.exe /name Microsoft.BitLockerDriveEncryption", "System", "BitLocker Encryption"},
@@ -105,7 +105,7 @@ const std::vector<RouteEntry>& builtin_routes() {
         // =====================================================================
         {"ms-settings", "appsfeatures",            RouteKind::BuiltInApplet, ProtocolGroup::Settings, "apps", "Apps", "Installed Apps & Uninstaller"},
         {"ms-settings", "appsfeatures-app",        RouteKind::BuiltInApplet, ProtocolGroup::Settings, "apps", "Apps", "App Features & Uninstall"},
-        {"ms-settings", "defaultapps",             RouteKind::BuiltInApplet, ProtocolGroup::Settings, "apps", "Apps", "Default Apps & Protocols"},
+        {"ms-settings", "defaultapps",             RouteKind::BuiltInApplet, ProtocolGroup::Settings, "defaultapps", "Apps", "Default Apps & File Associations"},
         {"ms-settings", "startupapps",             RouteKind::BuiltInApplet, ProtocolGroup::Settings, "apps", "Apps", "Startup Programs Manager"},
         {"ms-settings", "optionalfeatures",        RouteKind::ShellCommand,  ProtocolGroup::Settings, "optionalfeatures.exe", "Apps", "Windows Features"},
         {"ms-settings", "appsforwebsites",         RouteKind::BuiltInApplet, ProtocolGroup::Settings, "apps", "Apps", "Apps for Websites"},
@@ -235,6 +235,7 @@ const std::vector<RouteEntry>& builtin_routes() {
         {"ms-virtualtouchpad",   "*", RouteKind::ShellCommand,  ProtocolGroup::ShellFlyouts, "osk.exe",         "Shell Flyouts", "Classic On-Screen Keyboard"},
         {"ms-penworkspace",      "*", RouteKind::BuiltInApplet, ProtocolGroup::ShellFlyouts, "flyout-clip",     "Shell Flyouts", "Screen Clip / Pen Workspace"},
         {"ms-gamingoverlay",     "*", RouteKind::BuiltInApplet, ProtocolGroup::ShellFlyouts, "flyout-clip",     "Shell Flyouts", "Screen Capture Overlay"},
+        {"ms-taskswitcher",      "*", RouteKind::BuiltInApplet, ProtocolGroup::ShellFlyouts, "desktops",        "Shell Flyouts", "Native Win32 Virtual Desktop & Window Switcher"},
         {"ms-search",            "*", RouteKind::BuiltInApplet, ProtocolGroup::ShellFlyouts, "search",          "Shell Flyouts", "Native Win32 Local File Search"},
         {"ms-windows-search",    "*", RouteKind::BuiltInApplet, ProtocolGroup::ShellFlyouts, "search",          "Shell Flyouts", "Native Win32 Local File Search"},
 
@@ -255,8 +256,9 @@ const std::vector<RouteEntry>& builtin_routes() {
         {"ms-media-player",         "*", RouteKind::ShellCommand,  ProtocolGroup::InboxApps, "wmplayer.exe", "Inbox Apps", "Windows Media Player Legacy"},
         {"mswindowsmusic",          "*", RouteKind::ShellCommand,  ProtocolGroup::InboxApps, "wmplayer.exe", "Inbox Apps", "Windows Media Player Legacy"},
         {"mswindowsvideo",          "*", RouteKind::ShellCommand,  ProtocolGroup::InboxApps, "wmplayer.exe", "Inbox Apps", "Windows Media Player Legacy"},
-        {"ms-soundrecorder",        "*", RouteKind::ShellCommand,  ProtocolGroup::InboxApps, "SoundRecorder.exe", "Inbox Apps", "Classic Sound Recorder"},
-        {"ms-camera",               "*", RouteKind::BuiltInApplet, ProtocolGroup::InboxApps, "photos",   "Inbox Apps", "Photo / Camera Viewer"},
+        {"ms-soundrecorder",        "*", RouteKind::BuiltInApplet, ProtocolGroup::InboxApps, "recorder", "Inbox Apps", "Native Win32 WAV Sound Recorder (waveIn)"},
+        {"ms-camera",               "*", RouteKind::BuiltInApplet, ProtocolGroup::InboxApps, "camera",   "Inbox Apps", "Native Win32 Webcam Snapshot (AVICap32)"},
+        {"microsoft.windows.camera","*", RouteKind::BuiltInApplet, ProtocolGroup::InboxApps, "camera",   "Inbox Apps", "Native Win32 Webcam Snapshot (AVICap32)"},
         {"ms-people",               "*", RouteKind::ShellCommand,  ProtocolGroup::InboxApps, "wab.exe",  "Inbox Apps", "Windows Contacts"},
         {"ms-wordpad",              "*", RouteKind::ShellCommand,  ProtocolGroup::InboxApps, "write.exe","Inbox Apps", "WordPad / Write"},
 

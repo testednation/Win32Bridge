@@ -2,6 +2,7 @@
 
 #include "w32b/applets.h"
 #include "w32b/config.h"
+#include "w32b/profile.h"
 #include "w32b/registry.h"
 #include "w32b/routes.h"
 #include "w32b/win32_ui.h"
@@ -16,6 +17,165 @@ namespace w32b {
 
 namespace {
 
+// ============================================================================
+// Modal Custom Route Override Editor Dialog (for Tab 1: Routes Explorer)
+// ============================================================================
+
+enum OvCtrl {
+    ID_OV_ACTION = 5101,
+    ID_OV_BROWSE = 5102,
+    ID_OV_BLOCK  = 5103,
+    ID_OV_RESET  = 5104,
+    ID_OV_SAVE   = 5105,
+    ID_OV_CANCEL = 5106,
+};
+
+struct OvDlgState {
+    HINSTANCE hInst = nullptr;
+    std::wstring route_key;
+    std::wstring init_action;
+    std::wstring out_action;
+    bool accepted = false;
+    bool reset_default = false;
+    bool closed = false;
+    HWND edit_action = nullptr;
+};
+
+LRESULT CALLBACK ov_dlg_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* st = reinterpret_cast<OvDlgState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    switch (msg) {
+        case WM_CREATE: {
+            auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+            st = reinterpret_cast<OvDlgState*>(cs->lpCreateParams);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
+
+            std::wstring hdr = L"Custom Override for Route:  " + st->route_key;
+            HWND h1 = CreateWindowExW(0, L"STATIC", hdr.c_str(), WS_CHILD | WS_VISIBLE,
+                14, 12, 460, 22, hwnd, nullptr, st->hInst, nullptr);
+            CreateWindowExW(0, L"STATIC",
+                L"Enter a Win32 command (use %1 for full URI), 'applet:<id>', or 'block':",
+                WS_CHILD | WS_VISIBLE, 14, 38, 460, 20, hwnd, nullptr, st->hInst, nullptr);
+
+            st->edit_action = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", st->init_action.c_str(),
+                WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 14, 62, 366, 24,
+                hwnd, reinterpret_cast<HMENU>(ID_OV_ACTION), st->hInst, nullptr);
+            CreateWindowExW(0, L"BUTTON", L"Browse .exe...", WS_CHILD | WS_VISIBLE,
+                386, 61, 90, 26, hwnd, reinterpret_cast<HMENU>(ID_OV_BROWSE), st->hInst, nullptr);
+
+            CreateWindowExW(0, L"BUTTON", L"Set to 'block'",   WS_CHILD | WS_VISIBLE, 14, 98, 108, 28, hwnd, reinterpret_cast<HMENU>(ID_OV_BLOCK), st->hInst, nullptr);
+            CreateWindowExW(0, L"BUTTON", L"Reset Default",    WS_CHILD | WS_VISIBLE, 128, 98, 112, 28, hwnd, reinterpret_cast<HMENU>(ID_OV_RESET), st->hInst, nullptr);
+            CreateWindowExW(0, L"BUTTON", L"Save Override",    WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 280, 98, 106, 28, hwnd, reinterpret_cast<HMENU>(ID_OV_SAVE), st->hInst, nullptr);
+            CreateWindowExW(0, L"BUTTON", L"Cancel",           WS_CHILD | WS_VISIBLE, 394, 98, 82, 28, hwnd, reinterpret_cast<HMENU>(ID_OV_CANCEL), st->hInst, nullptr);
+
+            apply_font_to_children(hwnd, get_ui_font());
+            SendMessageW(h1, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
+            SetFocus(st->edit_action);
+            return 0;
+        }
+
+        case WM_COMMAND:
+            switch (LOWORD(wp)) {
+                case ID_OV_BROWSE: {
+                    wchar_t file[MAX_PATH] = {};
+                    OPENFILENAMEW ofn = {};
+                    ofn.lStructSize = sizeof(ofn);
+                    ofn.hwndOwner = hwnd;
+                    ofn.lpstrFilter = L"Executables (*.exe)\0*.exe\0All Files (*.*)\0*.*\0";
+                    ofn.lpstrFile = file;
+                    ofn.nMaxFile = MAX_PATH;
+                    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+                    if (GetOpenFileNameW(&ofn)) {
+                        std::wstring cmd = L"\"" + std::wstring(file) + L"\" \"%1\"";
+                        SetWindowTextW(st->edit_action, cmd.c_str());
+                    }
+                    break;
+                }
+                case ID_OV_BLOCK:
+                    SetWindowTextW(st->edit_action, L"block");
+                    break;
+                case ID_OV_RESET:
+                    st->reset_default = true;
+                    st->accepted = true;
+                    DestroyWindow(hwnd);
+                    break;
+                case ID_OV_SAVE: {
+                    wchar_t buf[512] = {};
+                    GetWindowTextW(st->edit_action, buf, 511);
+                    st->out_action = buf;
+                    st->accepted = true;
+                    DestroyWindow(hwnd);
+                    break;
+                }
+                case ID_OV_CANCEL:
+                    DestroyWindow(hwnd);
+                    break;
+            }
+            return 0;
+
+        case WM_KEYDOWN:
+            if (wp == VK_ESCAPE) DestroyWindow(hwnd);
+            return 0;
+
+        case WM_CLOSE:
+            DestroyWindow(hwnd);
+            return 0;
+
+        case WM_DESTROY:
+            st->closed = true;
+            return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+bool prompt_route_override_dialog(HINSTANCE hInst, HWND parent,
+                                  const std::wstring& route_key,
+                                  const std::wstring& cur_action,
+                                  std::wstring& out_action,
+                                  bool& out_reset_default) {
+    WNDCLASSEXW wc = {};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = ov_dlg_proc;
+    wc.hInstance = hInst;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    wc.lpszClassName = L"W32B_RouteOverrideDlg";
+    RegisterClassExW(&wc);
+
+    OvDlgState st;
+    st.hInst = hInst;
+    st.route_key = route_key;
+    st.init_action = cur_action;
+
+    if (parent) EnableWindow(parent, FALSE);
+    HWND dlg = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_TOPMOST,
+        wc.lpszClassName, L"Edit Custom Route Override",
+        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
+        CW_USEDEFAULT, CW_USEDEFAULT, 502, 174, parent, nullptr, hInst, &st);
+    center_window(dlg);
+    ShowWindow(dlg, SW_SHOW);
+    UpdateWindow(dlg);
+
+    MSG msg = {};
+    while (!st.closed && GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (!IsDialogMessageW(dlg, &msg)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    if (parent) {
+        EnableWindow(parent, TRUE);
+        SetForegroundWindow(parent);
+    }
+    if (!st.accepted) return false;
+    out_action = st.out_action;
+    out_reset_default = st.reset_default;
+    return true;
+}
+
+// ============================================================================
+// Main Hub Control Center
+// ============================================================================
+
 enum HubCtrlId {
     ID_TAB = 100,
     ID_STATUS = 101,
@@ -23,29 +183,34 @@ enum HubCtrlId {
     // Top Quick-Start Header buttons
     ID_HDR_QUICK_ENABLE  = 110,
     ID_HDR_START_TRAY    = 111,
-    ID_HDR_UWP_MGR       = 112,
-    ID_HDR_BEGINNER_HELP = 113,
+    ID_HDR_SHELLS        = 112,
+    ID_HDR_UWP_MGR       = 113,
+    ID_HDR_BEGINNER_HELP = 114,
 
-    // Tab 0: Launchpad buttons (200..230)
+    // Tab 0: Launchpad buttons (200..240)
     ID_BTN_BASE = 200,
 
     // Tab 1: Routes Explorer
     ID_ROUTE_FILTER = 300,
     ID_ROUTE_LIST = 301,
     ID_ROUTE_LAUNCH = 302,
+    ID_ROUTE_OVERRIDE = 303,
 
-    // Tab 2: Registry & Protocol Manager
+    // Tab 2: Registry, Theme & Portable Profiles
     ID_CHK_SETTINGS = 400,
     ID_CHK_FLYOUTS = 401,
     ID_CHK_INBOX = 402,
     ID_CHK_EDGE = 403,
     ID_CHK_BLOAT = 404,
     ID_CHK_LOG = 405,
+    ID_CB_THEME = 406,
     ID_BTN_INSTALL = 410,
     ID_BTN_UNINSTALL = 411,
     ID_BTN_EXPORT = 412,
     ID_BTN_REFRESH_REG = 413,
     ID_REG_LIST = 414,
+    ID_BTN_PROF_EXPORT = 415,
+    ID_BTN_PROF_IMPORT = 416,
 };
 
 struct LaunchTile {
@@ -53,53 +218,67 @@ struct LaunchTile {
     const char* applet_id;
     const wchar_t* uri_hint;
     const wchar_t* tooltip;
-    int group_idx; // 0 = Settings, 1 = Flyouts, 2 = Apps
+    int group_idx; // 0 = Settings & Shells (5x2), 1 = Quick Popups (4x2), 2 = Classic Apps (4x2)
 };
 
 static const LaunchTile kLaunchTiles[] = {
-    // Group 0: Settings Gap-Fill Applets (4x2 balanced grid)
+    // Group 0: Settings, Tweaks & Multi-Shell (5x2 = 10 tiles)
     {L"Wi-Fi && Network",         "wifi",            L"ms-settings:network-wifi",
      L"Scan Wi-Fi networks, connect using WPA2/WPA3 passphrases, join hidden SSIDs, view IPv4 adapters, or open ncpa.cpl.\nReplaces: ms-settings:network-wifi", 0},
-    {L"Sound && App Mixer",       "sound",           L"ms-settings:apps-volume",
-     L"Adjust master volume and control individual app volumes or mute states using native Windows audio (WASAPI).\nReplaces: ms-settings:sound & apps-volume", 0},
-    {L"Display && Night Light",   "display",         L"ms-settings:display",
-     L"Switch monitor resolution/refresh rate and drag the Night Light warmth slider to reduce blue light instantly.\nReplaces: ms-settings:display & nightlight", 0},
-    {L"Windows Update (WUA)",     "update",          L"ms-settings:windowsupdate",
-     L"Check for Windows updates manually, inspect update history, or install pending updates using the classic WUA engine.\nReplaces: ms-settings:windowsupdate", 0},
-    {L"Privacy Permissions",      "privacy",         L"ms-settings:privacy",
+    {L"Sound && VU Mixer",        "sound",           L"ms-settings:apps-volume",
+     L"Switch playback devices with 1 click, monitor live WASAPI output VU levels, and control per-app volumes.\nReplaces: ms-settings:sound & apps-volume", 0},
+    {L"Display && HDR/DPI",       "display",         L"ms-settings:display",
+     L"Change monitor resolution/Hz, toggle HDR, adjust per-monitor DPI scaling, and slide Night Light warmth.\nReplaces: ms-settings:display & nightlight", 0},
+    {L"Windows Update",           "update",          L"ms-settings:windowsupdate",
+     L"Check for Windows updates manually, inspect update history, or install pending updates via classic WUA.\nReplaces: ms-settings:windowsupdate", 0},
+    {L"Privacy Controls",         "privacy",         L"ms-settings:privacy",
      L"Turn Camera, Microphone, Location, Contacts, and Advertising ID permissions on or off with clear checkboxes.\nReplaces: ms-settings:privacy-*", 0},
     {L"Bluetooth && Devices",     "bluetooth",       L"ms-settings:bluetooth",
      L"View paired Bluetooth devices and MAC addresses, remove old pairings, or jump straight to classic bthprops.cpl.\nReplaces: ms-settings:bluetooth", 0},
     {L"Apps && Startup",          "apps",            L"ms-settings:appsfeatures",
-     L"Search installed desktop programs to uninstall them quickly, and remove unwanted Windows login Startup entries.\nReplaces: ms-settings:appsfeatures & startupapps", 0},
-    {L"Power && Battery",         "__power__",       L"control.exe powercfg.cpl",
-     L"Switch power plans, sleep timers, lid-close actions, and battery settings via classic Power Options (powercfg.cpl).\nReplaces: ms-settings:powersleep & batterysaver", 0},
+     L"Search installed desktop programs to uninstall quickly, and disable unwanted Windows login Startup entries.\nReplaces: ms-settings:appsfeatures & startupapps", 0},
+    {L"Default Apps",             "defaultapps",     L"ms-settings:defaultapps",
+     L"Inspect file & protocol handlers (.pdf, .png, .mp4, http, mailto) and assign any Win32 .exe directly.\nReplaces: ms-settings:defaultapps", 0},
+    {L"Classic Tweaks",           "tweaks",          L"ms-settings:personalization",
+     L"Restore Win11 Classic Context Menu, Show File Extensions, Disable Recall AI, Bing Search, Lock Screen & Aero Shake.", 0},
+    {L"Multi-Shell Bridge",       "shells",          L"ms-settings:personalization-start",
+     L"Partner with ANY shell: Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo, Blackbox, LiteStep, or Custom .exe!", 0},
 
-    // Group 1: Shell Flyouts
+    // Group 1: Quick Popups / Shell Flyouts (4x2 = 8 tiles)
     {L"Available Networks",       "flyout-net",      L"ms-availablenetworks:",
-     L"Compact popup above the taskbar clock for quick Wi-Fi connecting/disconnecting.\nShortcut when Tray is running: Ctrl+Alt+N\nReplaces: ms-availablenetworks:", 1},
-    {L"Quick Controls",           "flyout-controls", L"ms-actioncenter:",
-     L"Fast popup with Master Volume, Screen Brightness, Night Light toggle, Sleep PC, and quick tool buttons.\nShortcut when Tray is running: Ctrl+Alt+A\nReplaces: ms-actioncenter:", 1},
+     L"Compact popup above the taskbar clock for quick Wi-Fi connecting/disconnecting.\nHotkey: Ctrl+Alt+N", 1},
+    {L"Quick Controls && Log",    "flyout-controls", L"ms-actioncenter:",
+     L"Volume, Brightness, Night Light, Sleep, and Classic Notification History log.\nHotkey: Ctrl+Alt+A", 1},
     {L"Display Projection",       "flyout-project",  L"ms-projection:",
-     L"Switch between PC screen only, Duplicate, Extend, or Second screen only with 1 click (or keys 1-4).\nShortcut when Tray is running: Ctrl+Alt+P\nReplaces: ms-projection:", 1},
-    {L"Screen Clipper",           "flyout-clip",     L"ms-screenclip:",
-     L"Drag across any part of your screen to copy a screenshot to the clipboard (hold Shift to save as PNG, press F for full screen).\nShortcut: Ctrl+Alt+S", 1},
+     L"Switch between PC screen only, Duplicate, Extend, or Second screen only (keys 1-4).\nHotkey: Ctrl+Alt+P", 1},
+    {L"ScreenClip && Annotate",   "flyout-clip",     L"ms-screenclip:",
+     L"Drag any region to copy + open native GDI Annotator (Pen, Highlight, Arrow, Box, Redact, Undo, PNG/BMP).\nHotkey: Ctrl+Alt+S", 1},
+    {L"Clipboard History",        "clipboard",       L"ms-settings:clipboard",
+     L"Searchable multi-item clipboard history with Pin/Unpin and instant paste into your previous window.\nHotkey: Ctrl+Alt+V", 1},
+    {L"Virtual Desktops",         "desktops",        L"ms-taskswitcher:",
+     L"Instant Win32 window & Virtual Desktop switcher replacing the UWP Task View overlay.\nHotkey: Ctrl+Alt+T", 1},
     {L"Emoji && Symbols",         "flyout-emoji",    L"ms-inputapp:",
-     L"Search and type emojis, arrows, math symbols, and currency signs directly into any active window.\nShortcut when Tray is running: Ctrl+Alt+E\nReplaces: ms-inputapp:", 1},
+     L"Search and insert emojis, arrows, math symbols, and currency signs into any app.\nHotkey: Ctrl+Alt+E", 1},
+    {L"Power && Battery",         "__power__",       L"control.exe powercfg.cpl",
+     L"Switch power plans, sleep timers, lid-close actions, and battery settings (powercfg.cpl).", 1},
 
-    // Group 2: Inbox App Replacements
+    // Group 2: Classic Built-in Apps (4x2 = 8 tiles)
     {L"Windows Defender",         "defender",        L"ms-windows-defender:",
-     L"View Defender real-time status & signature versions via WMI, and run Quick Scans, Full Scans, or signature updates.\nReplaces: ms-windows-defender:", 2},
+     L"View Defender real-time status & signatures via WMI, and run Quick Scans, Full Scans, or updates.\nReplaces: ms-windows-defender:", 2},
     {L"Clock && Timer",           "clock",           L"ms-clock:",
-     L"Lightweight Stopwatch with lap recording, Countdown Timer with alert sound, and Local/UTC/World Clock.\nReplaces: ms-clock:", 2},
+     L"Stopwatch with laps, Countdown Timer with alert sound, and Local/UTC/World Clock.\nReplaces: ms-clock:", 2},
     {L"Package Store (winget)",   "store",           L"ms-windows-store:",
-     L"Search, install, list, and upgrade Windows software via winget without needing the Microsoft Store or an account.\nReplaces: ms-windows-store:", 2},
+     L"Search, install, list, and upgrade Windows software via winget without Microsoft Store.\nReplaces: ms-windows-store:", 2},
     {L"Native Photo Viewer",      "photos",          L"ms-photos:",
-     L"Instant image viewer for PNG, JPG, BMP, GIF, TIFF, and WebP with mouse-wheel zoom, fit, 90-degree rotate, and arrow-key browsing.\nReplaces: ms-photos:", 2},
-    {L"Safe File Search",         "search",          L"search-ms:",
-     L"Fast local folder search that strictly blocks dangerous remote SMB/UNC phishing links hidden in search-ms: URIs.\nReplaces: search-ms:", 2},
+     L"Instant image viewer for PNG, JPG, BMP, GIF, TIFF, WebP with zoom, fit, and 90-degree rotate.\nReplaces: ms-photos:", 2},
+    {L"Safe MFT Search",          "search",          L"search-ms:",
+     L"Fast local file & NTFS MFT search that strictly blocks dangerous remote SMB/UNC search-ms: links.\nReplaces: search-ms:", 2},
+    {L"Sound Recorder (WAV)",     "recorder",        L"ms-soundrecorder:",
+     L"Pure Win32 44.1 kHz 16-bit PCM WAV microphone recorder with live VU bar & playback.\nReplaces: ms-soundrecorder:", 2},
+    {L"Webcam Snapshot",          "camera",          L"ms-camera:",
+     L"Pure Win32 avicap32 webcam live preview and instant BMP photo capture (XP SP3 to Win11).\nReplaces: ms-camera:", 2},
     {L"Classic Control Panel",    "__cpl__",         L"control.exe",
-     L"Opens the classic Windows Control Panel directly (control.exe) for legacy system tools.", 2},
+     L"Opens the classic Windows Control Panel directly (control.exe).", 2},
 };
 
 struct HubState {
@@ -124,6 +303,7 @@ struct HubState {
     HWND chk_edge = nullptr;
     HWND chk_bloat = nullptr;
     HWND chk_log = nullptr;
+    HWND cb_theme = nullptr;
 
     UserConfig cfg;
 
@@ -142,6 +322,11 @@ void show_tab(HubState* st, int idx) {
     toggle(st->tab2_ctrls, idx == 2);
 }
 
+std::string route_override_key(const RouteEntry& r) {
+    if (std::string(r.target) == "*") return r.scheme;
+    return std::string(r.scheme) + ":" + r.target;
+}
+
 void populate_routes(HubState* st, const std::string& filter_lower) {
     ListView_DeleteAllItems(st->route_list);
     const auto& routes = builtin_routes();
@@ -149,21 +334,28 @@ void populate_routes(HubState* st, const std::string& filter_lower) {
     for (size_t i = 0; i < routes.size(); ++i) {
         const auto& r = routes[i];
         std::string full_uri = std::string(r.scheme) + ":" + r.target;
+        std::string ov_key = route_override_key(r);
+        auto it = st->cfg.overrides.find(ov_key);
+        bool has_ov = (it != st->cfg.overrides.end());
+        std::string shown_kind = has_ov ? "Custom Override" : route_kind_name(r.kind);
+        std::string shown_act  = has_ov ? it->second : r.action;
+
         if (!filter_lower.empty()) {
-            std::string hay = to_lower_ascii(full_uri + " " + r.action + " " + r.category + " " + r.description);
+            std::string hay = to_lower_ascii(full_uri + " " + shown_act + " " + r.category + " " + r.description);
             if (hay.find(filter_lower) == std::string::npos) continue;
         }
         lv_add_row(st->route_list, {
             utf8_to_wide(full_uri),
             utf8_to_wide(r.category),
-            utf8_to_wide(route_kind_name(r.kind)),
-            utf8_to_wide(r.action),
+            utf8_to_wide(shown_kind),
+            utf8_to_wide(shown_act),
             utf8_to_wide(r.description)
         }, static_cast<LPARAM>(i));
         ++shown;
     }
     std::wstring msg = L"Showing " + std::to_wstring(shown) + L" of " +
-                       std::to_wstring(routes.size()) + L" ms-* routes. Double-click any row to test-launch it.";
+                       std::to_wstring(routes.size()) + L" ms-* routes (" +
+                       std::to_wstring(st->cfg.overrides.size()) + L" custom override(s)). Double-click to launch or click 'Edit Override...'.";
     SendMessageW(st->status, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(msg.c_str()));
 }
 
@@ -187,13 +379,30 @@ void populate_registry_status(HubState* st) {
 }
 
 void sync_config_from_checks(HubState* st) {
-    st->cfg.redirect_settings = (SendMessageW(st->chk_settings, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    st->cfg.redirect_flyouts = (SendMessageW(st->chk_flyouts, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    st->cfg.redirect_inbox_apps = (SendMessageW(st->chk_inbox, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    st->cfg.redirect_edge = (SendMessageW(st->chk_edge, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    st->cfg.block_bloat_and_risk = (SendMessageW(st->chk_bloat, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    st->cfg.log_blocked_uris = (SendMessageW(st->chk_log, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    st->cfg.redirect_settings    = (SendMessageW(st->chk_settings, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    st->cfg.redirect_flyouts     = (SendMessageW(st->chk_flyouts,  BM_GETCHECK, 0, 0) == BST_CHECKED);
+    st->cfg.redirect_inbox_apps  = (SendMessageW(st->chk_inbox,    BM_GETCHECK, 0, 0) == BST_CHECKED);
+    st->cfg.redirect_edge        = (SendMessageW(st->chk_edge,     BM_GETCHECK, 0, 0) == BST_CHECKED);
+    st->cfg.block_bloat_and_risk = (SendMessageW(st->chk_bloat,    BM_GETCHECK, 0, 0) == BST_CHECKED);
+    st->cfg.log_blocked_uris     = (SendMessageW(st->chk_log,      BM_GETCHECK, 0, 0) == BST_CHECKED);
+    int tsel = static_cast<int>(SendMessageW(st->cb_theme, CB_GETCURSEL, 0, 0));
+    static const char* kThemes[] = {"auto", "light", "dark", "classic"};
+    if (tsel >= 0 && tsel < 4) st->cfg.theme_mode = kThemes[tsel];
     save_config_file(get_config_path_utf8(), st->cfg);
+}
+
+void sync_checks_from_config(HubState* st) {
+    SendMessageW(st->chk_settings, BM_SETCHECK, st->cfg.redirect_settings    ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_flyouts,  BM_SETCHECK, st->cfg.redirect_flyouts     ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_inbox,    BM_SETCHECK, st->cfg.redirect_inbox_apps  ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_edge,     BM_SETCHECK, st->cfg.redirect_edge        ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_bloat,    BM_SETCHECK, st->cfg.block_bloat_and_risk ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_log,      BM_SETCHECK, st->cfg.log_blocked_uris     ? BST_CHECKED : BST_UNCHECKED, 0);
+    int tidx = 0;
+    if (st->cfg.theme_mode == "light") tidx = 1;
+    else if (st->cfg.theme_mode == "dark") tidx = 2;
+    else if (st->cfg.theme_mode == "classic") tidx = 3;
+    SendMessageW(st->cb_theme, CB_SETCURSEL, tidx, 0);
 }
 
 void launch_selected_route(HubState* st) {
@@ -212,23 +421,55 @@ void launch_selected_route(HubState* st) {
     launch_sibling_exe(L"msdispatch.exe", L"\"" + uri + L"\"");
 }
 
+void edit_selected_route_override(HubState* st, HWND hwnd) {
+    int sel = ListView_GetNextItem(st->route_list, -1, LVNI_SELECTED);
+    if (sel < 0) return;
+    LVITEMW item = {};
+    item.mask = LVIF_PARAM;
+    item.iItem = sel;
+    if (!ListView_GetItem(st->route_list, &item)) return;
+    size_t idx = static_cast<size_t>(item.lParam);
+    const auto& routes = builtin_routes();
+    if (idx >= routes.size()) return;
+
+    const auto& r = routes[idx];
+    std::string key = route_override_key(r);
+    std::string cur = st->cfg.overrides.count(key) ? st->cfg.overrides[key] : r.action;
+
+    std::wstring new_act;
+    bool reset_def = false;
+    if (prompt_route_override_dialog(st->hInst, hwnd, utf8_to_wide(key), utf8_to_wide(cur), new_act, reset_def)) {
+        if (reset_def || new_act.empty()) {
+            st->cfg.overrides.erase(key);
+        } else {
+            st->cfg.overrides[key] = wide_to_utf8(new_act);
+        }
+        save_config_file(get_config_path_utf8(), st->cfg);
+        wchar_t fbuf[256] = {};
+        GetWindowTextW(st->route_filter, fbuf, 255);
+        populate_routes(st, to_lower_ascii(wide_to_utf8(fbuf)));
+    }
+}
+
 void show_beginner_guide(HWND hwnd) {
     MessageBoxW(hwnd,
-        L"Welcome to Win32Bridge v1.3.1!\n\n"
+        L"Welcome to Win32Bridge v2.0.0!\n\n"
         L"WHAT DOES THIS DO?\n"
-        L"Windows 8, 10, and 11 use special 'ms-*:' links (like ms-settings:display) to open slow modern UWP apps and flyouts. "
-        L"Win32Bridge replaces them with fast, classic native Win32 tools.\n\n"
-        L"HOW TO GET STARTED (4 EASY STEPS):\n"
-        L"1. Try any tool right here on the Launchpad tab — nothing on your PC is changed yet!\n"
-        L"2. Click 'Quick Enable' to redirect Windows ms-* links to Win32Bridge for your user account (a backup is saved automatically).\n"
-        L"3. Click 'Start Tray' to add a handy taskbar icon and enable quick hotkeys:\n"
-        L"     Ctrl+Alt+A = Quick Controls   |   Ctrl+Alt+N = Wi-Fi Flyout\n"
-        L"     Ctrl+Alt+S = Screen Clipper   |   Ctrl+Alt+P = Display Projection\n"
-        L"     Ctrl+Alt+E = Emoji Picker     |   Ctrl+Alt+W = Open This Hub\n"
-        L"4. Optional: Click 'UWP Manager' to Rename (.w32b_disabled), Disable (IFEO/Services), or Remove UWP apps — with 1-click Restore All!\n\n"
-        L"100% REVERSIBLE:\n"
-        L"Go to 'Setup, Registry & Restore' or 'UWP Manager' anytime to restore Windows defaults cleanly.",
-        L"Win32Bridge — Beginner Guide", MB_OK | MB_ICONINFORMATION);
+        L"Windows 8, 10, and 11 use 'ms-*:' links to launch slow UWP apps & flyouts. "
+        L"Win32Bridge replaces them with fast, zero-dependency classic Win32 tools — working from Windows XP SP3 (32-bit) through Windows 11 (64-bit)!\n\n"
+        L"MULTI-SHELL COMPANION SUPPORT:\n"
+        L"Open 'Tweaks & Shells...' to pair Win32Bridge with Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo Desktop, bbLean/Blackbox, LiteStep, or ANY custom shell .exe.\n\n"
+        L"GLOBAL HOTKEYS (WHEN TRAY IS RUNNING):\n"
+        L"  Ctrl+Alt+A = Quick Controls & Notification Log\n"
+        L"  Ctrl+Alt+N = Available Networks (Wi-Fi)\n"
+        L"  Ctrl+Alt+V = Clipboard History (Pin/Search/Paste)\n"
+        L"  Ctrl+Alt+T = Virtual Desktops & Window Switcher\n"
+        L"  Ctrl+Alt+S = ScreenClip & GDI Annotation Editor\n"
+        L"  Ctrl+Alt+P = Display Projection   |   Ctrl+Alt+E = Emoji Picker\n"
+        L"  Ctrl+Alt+W = Open This Control Center\n\n"
+        L"100% REVERSIBLE & PORTABLE:\n"
+        L"Export/import your entire setup in 1 file (.w32b) or restore stock Windows defaults anytime from Tab 3.",
+        L"Win32Bridge v2.0.0 — Beginner Guide", MB_OK | MB_ICONINFORMATION);
 }
 
 LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -247,70 +488,75 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
             // --- Top Beginner Welcome & Quick-Start Header ---
-            HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge — Classic Win32 Control Center",
-                WS_CHILD | WS_VISIBLE, 16, 10, 415, 26, hwnd, nullptr, st->hInst, nullptr);
+            HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge v2.0 — Win32 Control Center",
+                WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 16, 10, 428, 26, hwnd, nullptr, st->hInst, nullptr);
             CreateWindowExW(0, L"STATIC",
-                L"Hover any button for a beginner tip. Zero UWP, zero WebView2, 100% reversible.",
-                WS_CHILD | WS_VISIBLE, 16, 39, 425, 20, hwnd, nullptr, st->hInst, nullptr);
+                L"Hover any button for a beginner tip. Zero UWP, multi-shell ready, 100% reversible.",
+                WS_CHILD | WS_VISIBLE, 16, 39, 430, 20, hwnd, nullptr, st->hInst, nullptr);
 
             HWND btn_qenable = CreateWindowExW(0, L"BUTTON", L"Quick Enable",
-                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 446, 18, 112, 32,
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 452, 18, 102, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_QUICK_ENABLE), st->hInst, nullptr);
             HWND btn_qtray = CreateWindowExW(0, L"BUTTON", L"Start Tray",
-                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 565, 18, 100, 32,
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 560, 18, 86, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_START_TRAY), st->hInst, nullptr);
-            HWND btn_quwp = CreateWindowExW(0, L"BUTTON", L"UWP Manager...",
-                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 672, 18, 126, 32,
+            HWND btn_qshells = CreateWindowExW(0, L"BUTTON", L"Tweaks && Shells",
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 652, 18, 118, 32,
+                hwnd, reinterpret_cast<HMENU>(ID_HDR_SHELLS), st->hInst, nullptr);
+            HWND btn_quwp = CreateWindowExW(0, L"BUTTON", L"UWP Manager",
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 776, 18, 104, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_UWP_MGR), st->hInst, nullptr);
-            HWND btn_qhelp = CreateWindowExW(0, L"BUTTON", L"Beginner Guide (?)",
-                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 805, 18, 118, 32,
+            HWND btn_qhelp = CreateWindowExW(0, L"BUTTON", L"Guide (?)",
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 886, 18, 76, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_BEGINNER_HELP), st->hInst, nullptr);
 
             add_tooltip(st->tip, hwnd, btn_qenable,
                 L"One-click setup: registers Win32Bridge for ms-settings:, taskbar flyouts, and inbox apps (current user only). Automatically saves a backup snapshot first.");
             add_tooltip(st->tip, hwnd, btn_qtray,
-                L"Starts the tiny Win32Bridge icon in your taskbar tray and lets clicking Win10/11 Quick Settings or Clock open Win32Bridge directly. Hold Shift while clicking to bypass.");
+                L"Starts the taskbar tray icon, Clipboard History listener, and global hotkeys (Ctrl+Alt+A/N/V/T/S/P/E/W).");
+            add_tooltip(st->tip, hwnd, btn_qshells,
+                L"Classic Win10/11 Explorer tweaks + Multi-Shell Companion Bridge supporting Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo, Blackbox, LiteStep, or ANY custom .exe.");
             add_tooltip(st->tip, hwnd, btn_quwp,
                 L"Rename (.w32b_disabled), Disable (IFEO/Services/Policies), Remove (Appx), or 1-click Restore all 42 Windows 8-11 UWP components.");
             add_tooltip(st->tip, hwnd, btn_qhelp,
-                L"New to Win32Bridge? Click for a plain-English overview, hotkey cheat sheet, and how to undo changes anytime.");
+                L"Plain-English Beginner Guide, hotkey cheat sheet, and how to undo changes anytime.");
 
             // --- Main Tab Control ---
             st->tab = CreateWindowExW(0, WC_TABCONTROLW, L"",
                 WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
-                12, 74, 910, 526, hwnd, reinterpret_cast<HMENU>(ID_TAB), st->hInst, nullptr);
+                12, 74, 952, 548, hwnd, reinterpret_cast<HMENU>(ID_TAB), st->hInst, nullptr);
             TCITEMW ti = {};
             ti.mask = TCIF_TEXT;
-            ti.pszText = const_cast<wchar_t*>(L"1. Launchpad (Beginner Friendly)");
+            ti.pszText = const_cast<wchar_t*>(L"1. Launchpad (26 Classic Tools)");
             TabCtrl_InsertItem(st->tab, 0, &ti);
-            ti.pszText = const_cast<wchar_t*>(L"2. All ms-* Protocol Routes (170+)");
+            ti.pszText = const_cast<wchar_t*>(L"2. All ms-* Routes && Custom Overrides");
             TabCtrl_InsertItem(st->tab, 1, &ti);
-            ti.pszText = const_cast<wchar_t*>(L"3. Setup, Registry && Restore");
+            ti.pszText = const_cast<wchar_t*>(L"3. Setup, Theme, Registry && .w32b Profiles");
             TabCtrl_InsertItem(st->tab, 2, &ti);
 
             st->status = CreateWindowExW(0, STATUSCLASSNAMEW,
-                L"Win32Bridge v1.3.1 — Tip: Hover over any button to see a beginner explanation.",
+                L"Win32Bridge v2.0.0 — Hover any button for beginner tips. Supports Open-Shell, RetroBar, Cairo, StartAllBack, Windhawk & custom shells.",
                 WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                 0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(ID_STATUS), st->hInst, nullptr);
 
-            // --- Tab 0: Categorized Beginner Launchpad ---
-            HWND grp0 = CreateWindowExW(0, L"BUTTON", L"System && Settings  (Replaces Windows Settings app)",
-                WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 26, 108, 882, 166, hwnd, nullptr, st->hInst, nullptr);
-            HWND grp1 = CreateWindowExW(0, L"BUTTON", L"Quick Popups  (Replaces Windows 10/11 Taskbar Flyouts)",
-                WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 26, 284, 882, 110, hwnd, nullptr, st->hInst, nullptr);
-            HWND grp2 = CreateWindowExW(0, L"BUTTON", L"Classic Built-in Apps  (Replaces Microsoft Store / UWP Apps)",
-                WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 26, 404, 882, 180, hwnd, nullptr, st->hInst, nullptr);
+            // --- Tab 0: Categorized Beginner Launchpad (26 balanced tiles across 3 groups) ---
+            HWND grp0 = CreateWindowExW(0, L"BUTTON", L"System, Settings, Tweaks && Multi-Shell  (Replaces Windows Settings app)",
+                WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 26, 108, 924, 152, hwnd, nullptr, st->hInst, nullptr);
+            HWND grp1 = CreateWindowExW(0, L"BUTTON", L"Quick Popups && Taskbar Flyouts  (Clipboard, Desktops, Annotating ScreenClip, Quick Controls)",
+                WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 26, 268, 924, 152, hwnd, nullptr, st->hInst, nullptr);
+            HWND grp2 = CreateWindowExW(0, L"BUTTON", L"Classic Built-in Apps  (Replaces Microsoft Store / UWP Inbox Apps)",
+                WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 26, 428, 924, 152, hwnd, nullptr, st->hInst, nullptr);
             st->tab0_ctrls.push_back(grp0);
             st->tab0_ctrls.push_back(grp1);
             st->tab0_ctrls.push_back(grp2);
 
             int g_counts[3] = {0, 0, 0};
-            const int g_top[3] = {132, 308, 428};
-            const int g_cols[3] = {4, 5, 3};
-            const int g_bw[3] = {202, 162, 274};
-            const int g_bh[3] = {54, 68, 56};
-            const int g_gapx[3] = {14, 11, 16};
-            const int g_gapy[3] = {14, 12, 16};
+            const int g_top[3]  = {132, 292, 452};
+            const int g_cols[3] = {5, 4, 4};
+            const int g_bw[3]   = {170, 214, 214};
+            const int g_bh[3]   = {52, 52, 52};
+            const int g_gapx[3] = {10, 12, 12};
+            const int g_gapy[3] = {10, 10, 10};
 
             const int count = static_cast<int>(sizeof(kLaunchTiles) / sizeof(kLaunchTiles[0]));
             for (int i = 0; i < count; ++i) {
@@ -329,32 +575,38 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 st->tab0_ctrls.push_back(btn);
             }
 
-            // --- Tab 1: Routes Table ---
-            HWND flbl = CreateWindowExW(0, L"STATIC", L"Search any ms-* URI or keyword:",
-                WS_CHILD, 28, 114, 200, 22, hwnd, nullptr, st->hInst, nullptr);
+            // --- Tab 1: Routes Table + Custom Override Editor ---
+            HWND flbl = CreateWindowExW(0, L"STATIC", L"Search ms-* URI or keyword:",
+                WS_CHILD, 28, 114, 175, 22, hwnd, nullptr, st->hInst, nullptr);
             st->route_filter = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-                WS_CHILD | ES_AUTOHSCROLL, 232, 111, 498, 24,
+                WS_CHILD | ES_AUTOHSCROLL, 206, 111, 434, 24,
                 hwnd, reinterpret_cast<HMENU>(ID_ROUTE_FILTER), st->hInst, nullptr);
+            HWND btn_ov = CreateWindowExW(0, L"BUTTON", L"Edit Override...",
+                WS_CHILD | BS_PUSHBUTTON, 648, 110, 140, 26,
+                hwnd, reinterpret_cast<HMENU>(ID_ROUTE_OVERRIDE), st->hInst, nullptr);
             HWND btn_launch = CreateWindowExW(0, L"BUTTON", L"Test Launch URI",
-                WS_CHILD | BS_PUSHBUTTON, 742, 110, 162, 26,
+                WS_CHILD | BS_PUSHBUTTON, 796, 110, 150, 26,
                 hwnd, reinterpret_cast<HMENU>(ID_ROUTE_LAUNCH), st->hInst, nullptr);
+
             st->route_list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-                28, 144, 876, 442, hwnd, reinterpret_cast<HMENU>(ID_ROUTE_LIST), st->hInst, nullptr);
+                28, 144, 918, 464, hwnd, reinterpret_cast<HMENU>(ID_ROUTE_LIST), st->hInst, nullptr);
             ListView_SetExtendedListViewStyle(st->route_list, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
             lv_add_column(st->route_list, 0, L"URI Route", 250);
             lv_add_column(st->route_list, 1, L"Category", 115);
-            lv_add_column(st->route_list, 2, L"Handler Type", 115);
-            lv_add_column(st->route_list, 3, L"Win32 Target", 190);
-            lv_add_column(st->route_list, 4, L"Description", 185);
+            lv_add_column(st->route_list, 2, L"Handler Type", 120);
+            lv_add_column(st->route_list, 3, L"Win32 Target / Override", 205);
+            lv_add_column(st->route_list, 4, L"Description", 206);
 
             add_tooltip(st->tip, hwnd, st->route_filter,
-                L"Type keywords like 'wifi', 'sound', 'update', 'edge', or 'msdt' to filter all 170+ Windows URI routes.");
+                L"Type keywords like 'wifi', 'clipboard', 'camera', 'edge', or 'msdt' to filter all 175+ Windows URI routes.");
+            add_tooltip(st->tip, hwnd, btn_ov,
+                L"Assign ANY custom Win32 .exe, built-in applet, or 'block' rule to the selected ms-* route and save it to win32bridge.ini.");
             add_tooltip(st->tip, hwnd, btn_launch,
                 L"Runs the highlighted URI through msdispatch.exe so you can test exactly what opens.");
-            st->tab1_ctrls = {flbl, st->route_filter, btn_launch, st->route_list};
+            st->tab1_ctrls = {flbl, st->route_filter, btn_ov, btn_launch, st->route_list};
 
-            // --- Tab 2: Registry Manager ---
+            // --- Tab 2: Registry Manager, Theme Engine & Portable .w32b Profiles ---
             auto mk_chk = [&](int id, const wchar_t* text, const wchar_t* help, int x, int y, int w, bool checked) {
                 HWND h = CreateWindowExW(0, L"BUTTON", text, WS_CHILD | BS_AUTOCHECKBOX,
                     x, y, w, 22, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), st->hInst, nullptr);
@@ -364,42 +616,60 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return h;
             };
             st->chk_settings = mk_chk(ID_CHK_SETTINGS, L"Redirect Windows Settings (ms-settings:)",
-                L"Routes 120+ ms-settings: links to classic Control Panel applets and Win32Bridge native dialogs.", 28, 112, 310, st->cfg.redirect_settings);
-            st->chk_flyouts  = mk_chk(ID_CHK_FLYOUTS,  L"Redirect Shell Flyouts (Network, Quick Controls, ScreenClip)",
-                L"Routes taskbar flyout URIs (ms-availablenetworks:, ms-actioncenter:, ms-projection:, ms-screenclip:, ms-inputapp:) to instant Win32 popups.", 355, 112, 420, st->cfg.redirect_flyouts);
-            st->chk_inbox    = mk_chk(ID_CHK_INBOX,    L"Redirect Inbox Apps (Defender, Clock, Store, Photos, Search)",
-                L"Replaces UWP inbox app URIs with fast native Win32 equivalents and blocks remote search-ms: phishing links.", 28, 138, 415, st->cfg.redirect_inbox_apps);
+                L"Routes 120+ ms-settings: links to classic Control Panel applets and Win32Bridge native dialogs.", 28, 112, 330, st->cfg.redirect_settings);
+            st->chk_flyouts  = mk_chk(ID_CHK_FLYOUTS,  L"Redirect Shell Flyouts (Network, Controls, ScreenClip, TaskView)",
+                L"Routes taskbar flyout URIs to instant Win32 popups.", 375, 112, 460, st->cfg.redirect_flyouts);
+            st->chk_inbox    = mk_chk(ID_CHK_INBOX,    L"Redirect Inbox Apps (Defender, Clock, Store, Photos, Recorder, Camera)",
+                L"Replaces UWP inbox app URIs with fast native Win32 equivalents and blocks remote search-ms: phishing links.", 28, 138, 455, st->cfg.redirect_inbox_apps);
             st->chk_edge     = mk_chk(ID_CHK_EDGE,     L"Redirect microsoft-edge: links to my real default browser",
-                L"Stops Windows Search and widgets from forcing Microsoft Edge — opens links in Firefox, Chrome, Brave, or your default browser instead.", 455, 138, 420, st->cfg.redirect_edge);
+                L"Stops Windows Search and widgets from forcing Microsoft Edge.", 495, 138, 430, st->cfg.redirect_edge);
             st->chk_bloat    = mk_chk(ID_CHK_BLOAT,    L"Block Bloat && Risk Schemes (ms-msdt:, Widgets, Copilot)",
-                L"Safely neuters the ms-msdt: Follina attack vector plus Tips, Feedback Hub, Widgets, and Copilot nag links.", 28, 164, 415, st->cfg.block_bloat_and_risk);
+                L"Safely neuters the ms-msdt: Follina attack vector plus Tips, Feedback Hub, Widgets, and Copilot nag links.", 28, 164, 455, st->cfg.block_bloat_and_risk);
             st->chk_log      = mk_chk(ID_CHK_LOG,      L"Log blocked URIs to %APPDATA%\\Win32Bridge\\blocked.log",
-                L"Optional: records whenever Windows or an app tries to launch a blocked scheme so you can inspect it.", 455, 164, 420, st->cfg.log_blocked_uris);
+                L"Optional: records whenever Windows or an app tries to launch a blocked scheme.", 495, 164, 430, st->cfg.log_blocked_uris);
+
+            // Theme selector & Portable .w32b Profile row
+            HWND lbl_th = CreateWindowExW(0, L"STATIC", L"UI Theme:", WS_CHILD, 28, 198, 68, 22, hwnd, nullptr, st->hInst, nullptr);
+            st->cb_theme = CreateWindowExW(0, WC_COMBOBOXW, L"",
+                WS_CHILD | CBS_DROPDOWNLIST, 98, 194, 185, 150,
+                hwnd, reinterpret_cast<HMENU>(ID_CB_THEME), st->hInst, nullptr);
+            SendMessageW(st->cb_theme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Auto (Follow Windows)"));
+            SendMessageW(st->cb_theme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Light Mode"));
+            SendMessageW(st->cb_theme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Dark Mode Titlebar"));
+            SendMessageW(st->cb_theme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Classic Win95/2000 3D"));
+            add_tooltip(st->tip, hwnd, st->cb_theme, L"Switch between Auto, Light, Dark DWM Titlebar, or crisp Classic 3D Win32 appearance.");
+            st->tab2_ctrls.push_back(lbl_th);
+            st->tab2_ctrls.push_back(st->cb_theme);
 
             auto mk_btn = [&](int id, const wchar_t* text, const wchar_t* help, int x, int y, int w) {
                 HWND h = CreateWindowExW(0, L"BUTTON", text, WS_CHILD | BS_PUSHBUTTON,
-                    x, y, w, 30, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), st->hInst, nullptr);
+                    x, y, w, 28, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), st->hInst, nullptr);
                 add_tooltip(st->tip, hwnd, h, help);
                 st->tab2_ctrls.push_back(h);
                 return h;
             };
+            mk_btn(ID_BTN_PROF_EXPORT, L"Export .w32b Profile...",
+                   L"Saves all your protocol routes, custom overrides, preferred shell, theme, and Explorer tweaks into a single portable .w32b bundle.", 298, 193, 172);
+            mk_btn(ID_BTN_PROF_IMPORT, L"Import .w32b Profile...",
+                   L"Loads a previously exported .w32b profile on this or another PC and applies your config & Explorer tweaks.", 478, 193, 172);
+
             mk_btn(ID_BTN_INSTALL,     L"Apply && Install HKCU Handlers",
-                   L"Saves a backup snapshot first, then enables the checked protocol groups above for your user account (no Admin needed).", 28, 198, 225);
+                   L"Saves a backup snapshot first, then enables the checked protocol groups above for your user account (no Admin needed).", 28, 232, 225);
             mk_btn(ID_BTN_UNINSTALL,   L"Restore Windows Defaults",
-                   L"Cleanly removes all Win32Bridge registry overrides so Windows goes back to stock behavior immediately.", 265, 198, 195);
+                   L"Cleanly removes all Win32Bridge registry overrides so Windows goes back to stock behavior immediately.", 262, 232, 195);
             mk_btn(ID_BTN_EXPORT,      L"Export .reg File...",
-                   L"Saves a standard Windows Registry (.reg) script you can review in Notepad or deploy to other PCs.", 472, 198, 155);
+                   L"Saves a standard Windows Registry (.reg) script you can review in Notepad or deploy to other PCs.", 466, 232, 150);
             mk_btn(ID_BTN_REFRESH_REG, L"Refresh Status",
-                   L"Re-reads the Windows Registry to show which ms-* protocols are currently handled by Win32Bridge.", 639, 198, 130);
+                   L"Re-reads the Windows Registry to show which ms-* protocols are currently handled by Win32Bridge.", 625, 232, 125);
 
             st->reg_list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-                28, 238, 876, 348, hwnd, reinterpret_cast<HMENU>(ID_REG_LIST), st->hInst, nullptr);
+                28, 270, 918, 338, hwnd, reinterpret_cast<HMENU>(ID_REG_LIST), st->hInst, nullptr);
             ListView_SetExtendedListViewStyle(st->reg_list, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
             lv_add_column(st->reg_list, 0, L"Protocol Scheme", 185);
             lv_add_column(st->reg_list, 1, L"Group", 110);
             lv_add_column(st->reg_list, 2, L"Status", 145);
-            lv_add_column(st->reg_list, 3, L"Active Registry Handler", 415);
+            lv_add_column(st->reg_list, 3, L"Active Registry Handler", 455);
             st->tab2_ctrls.push_back(st->reg_list);
 
             apply_font_to_children(hwnd, get_ui_font());
@@ -408,6 +678,8 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SendMessageW(grp1, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
             SendMessageW(grp2, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
 
+            sync_checks_from_config(st);
+            apply_window_theme(hwnd, st->cfg.theme_mode);
             populate_routes(st, "");
             populate_registry_status(st);
             show_tab(st, 0);
@@ -468,8 +740,18 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 populate_routes(st, to_lower_ascii(wide_to_utf8(buf)));
                 return 0;
             }
+            if (id == ID_CB_THEME && code == CBN_SELCHANGE) {
+                sync_config_from_checks(st);
+                apply_window_theme(hwnd, st->cfg.theme_mode);
+                InvalidateRect(hwnd, nullptr, TRUE);
+                return 0;
+            }
             if (id == ID_HDR_BEGINNER_HELP) {
                 show_beginner_guide(hwnd);
+                return 0;
+            }
+            if (id == ID_HDR_SHELLS) {
+                launch_sibling_exe(L"Win32Bridge.exe", L"--applet shells");
                 return 0;
             }
             if (id == ID_HDR_UWP_MGR) {
@@ -479,7 +761,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (id == ID_HDR_START_TRAY) {
                 launch_sibling_exe(L"Win32Bridge.exe", L"--tray");
                 SendMessageW(st->status, SB_SETTEXTW, 0,
-                             reinterpret_cast<LPARAM>(L"Taskbar Tray Companion started (look near your clock; hotkeys Ctrl+Alt+A/N/S/P/E/W active)."));
+                             reinterpret_cast<LPARAM>(L"Taskbar Tray Companion started (Clipboard History + hotkeys Ctrl+Alt+A/N/V/T/S/P/E/W active)."));
                 return 0;
             }
             if (id == ID_HDR_QUICK_ENABLE || id == ID_BTN_INSTALL) {
@@ -496,6 +778,10 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 launch_selected_route(st);
                 return 0;
             }
+            if (id == ID_ROUTE_OVERRIDE) {
+                edit_selected_route_override(st, hwnd);
+                return 0;
+            }
             if (id >= ID_BTN_BASE && id < ID_BTN_BASE + static_cast<int>(sizeof(kLaunchTiles) / sizeof(kLaunchTiles[0]))) {
                 const auto& tile = kLaunchTiles[id - ID_BTN_BASE];
                 if (std::string(tile.applet_id) == "__cpl__") {
@@ -506,6 +792,52 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     launch_sibling_exe(L"Win32Bridge.exe",
                                        L"--applet " + utf8_to_wide(tile.applet_id) +
                                        L" --uri \"" + tile.uri_hint + L"\"");
+                }
+                return 0;
+            }
+            if (id == ID_BTN_PROF_EXPORT) {
+                sync_config_from_checks(st);
+                wchar_t file[MAX_PATH] = L"MyDesktop.w32b";
+                OPENFILENAMEW ofn = {};
+                ofn.lStructSize = sizeof(ofn);
+                ofn.hwndOwner = hwnd;
+                ofn.lpstrFilter = L"Win32Bridge Profile (*.w32b)\0*.w32b\0All Files (*.*)\0*.*\0";
+                ofn.lpstrFile = file;
+                ofn.nMaxFile = MAX_PATH;
+                ofn.lpstrDefExt = L"w32b";
+                ofn.Flags = OFN_OVERWRITEPROMPT;
+                if (GetSaveFileNameW(&ofn)) {
+                    PortableProfile prof;
+                    prof.config = st->cfg;
+                    prof.tweaks = read_shell_tweaks_from_registry();
+                    if (save_portable_profile_file(wide_to_utf8(file), prof)) {
+                        MessageBoxW(hwnd, L"Exported portable .w32b profile (routes, overrides, shell preference, theme, and Explorer tweaks).",
+                                    L"Win32Bridge Profile Export", MB_OK | MB_ICONINFORMATION);
+                    }
+                }
+                return 0;
+            }
+            if (id == ID_BTN_PROF_IMPORT) {
+                wchar_t file[MAX_PATH] = {};
+                OPENFILENAMEW ofn = {};
+                ofn.lStructSize = sizeof(ofn);
+                ofn.hwndOwner = hwnd;
+                ofn.lpstrFilter = L"Win32Bridge Profile (*.w32b)\0*.w32b\0All Files (*.*)\0*.*\0";
+                ofn.lpstrFile = file;
+                ofn.nMaxFile = MAX_PATH;
+                ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
+                if (GetOpenFileNameW(&ofn)) {
+                    PortableProfile prof;
+                    if (load_portable_profile_file(wide_to_utf8(file), prof)) {
+                        st->cfg = prof.config;
+                        save_config_file(get_config_path_utf8(), st->cfg);
+                        apply_shell_tweaks_to_registry(prof.tweaks);
+                        sync_checks_from_config(st);
+                        apply_window_theme(hwnd, st->cfg.theme_mode);
+                        populate_routes(st, "");
+                        MessageBoxW(hwnd, L"Imported .w32b profile and applied configuration + Explorer tweaks!\nClick 'Apply & Install HKCU Handlers' if you also want to re-register protocol handlers.",
+                                    L"Win32Bridge Profile Import", MB_OK | MB_ICONINFORMATION);
+                    }
                 }
                 return 0;
             }
@@ -570,9 +902,9 @@ int run_hub_window(HINSTANCE hInst) {
     st.hInst = hInst;
 
     HWND hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"Win32Bridge v1.3.1 — Classic Win32 Control Center",
+        0, wc.lpszClassName, L"Win32Bridge v2.0.0 — Classic Win32 Control Center & Multi-Shell Suite",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 950, 666,
+        CW_USEDEFAULT, CW_USEDEFAULT, 992, 688,
         nullptr, nullptr, hInst, &st);
     center_window(hwnd);
     return run_window_loop(hwnd);

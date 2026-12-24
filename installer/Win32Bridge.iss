@@ -2,7 +2,7 @@
 ; Compiles on Windows via: iscc /DMyAppVersion=1.1.0 installer\Win32Bridge.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.1"
+  #define MyAppVersion "2.0.0"
 #endif
 #ifndef StageX64
   #define StageX64 "..\stage-installer\x64"
@@ -61,6 +61,7 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\Win32Bridge Control Center"; Filename: "{app}\Win32Bridge.exe"
 Name: "{group}\Win32Bridge Taskbar Tray Companion"; Filename: "{app}\Win32Bridge.exe"; Parameters: "--tray"
+Name: "{group}\Win32Bridge Classic Tweaks & Multi-Shell Bridge"; Filename: "{app}\Win32Bridge.exe"; Parameters: "--applet shells"
 Name: "{group}\Win32Bridge UWP Manager (Rename, Disable, Remove)"; Filename: "{app}\Win32Bridge.exe"; Parameters: "--applet uwp"
 Name: "{group}\Uninstall Win32Bridge"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Win32Bridge"; Filename: "{app}\Win32Bridge.exe"; Tasks: desktopicon

@@ -274,7 +274,7 @@ void delete_uwp_policy_value(HKEY root, const wchar_t* subkey, const wchar_t* va
 void delete_ifeo_key_native(const std::wstring& exe_w) {
     HKEY hk = nullptr;
     if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kIfeoBase, 0, native_reg_sam(KEY_WRITE | DELETE), &hk) == ERROR_SUCCESS) {
-        RegDeleteTreeW(hk, exe_w.c_str());
+        reg_delete_tree_compat(hk, exe_w.c_str());
         RegCloseKey(hk);
     }
 }

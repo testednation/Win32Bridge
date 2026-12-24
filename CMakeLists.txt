@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(Win32Bridge VERSION 1.3.1 LANGUAGES C CXX)
+project(Win32Bridge VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,9 +11,10 @@ if(MSVC)
 endif()
 
 option(W32B_BUILD_TESTS "Build cross-platform core unit tests" ON)
+option(W32B_WINXP_TARGET "Target Windows XP SP3 subsystem 5.01 (32-bit MinGW)" OFF)
 
 # ==============================================================================
-# Core cross-platform static library (URI parser, route table, INI config, Wi-Fi XML, UWP catalog)
+# Core cross-platform static library
 # Builds on Linux (for unit tests) and Windows (MinGW / MSVC)
 # ==============================================================================
 add_library(w32b_core STATIC
@@ -22,6 +23,8 @@ add_library(w32b_core STATIC
     src/core/config.cpp
     src/core/wifi_xml.cpp
     src/core/uwp_manager.cpp
+    src/core/shells.cpp
+    src/core/profile.cpp
 )
 target_include_directories(w32b_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -65,7 +68,18 @@ if(WIN32)
     if(MSVC)
         add_compile_options(/W3 /utf-8 /EHsc)
     elseif(MINGW)
-        add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-cast-function-type -fno-exceptions)
+        add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-cast-function-type $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>)
+        if(W32B_WINXP_TARGET)
+            add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-threadsafe-statics>)
+            target_compile_options(w32b_core PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-threadsafe-statics>)
+        endif()
+    endif()
+
+    set(W32B_MINGW_LINK_FLAGS -municode -static -static-libgcc -static-libstdc++ -Wl,--gc-sections)
+    set(W32B_XP_SHIM_SRC "")
+    if(W32B_WINXP_TARGET AND MINGW)
+        list(APPEND W32B_MINGW_LINK_FLAGS -Wl,--subsystem,windows:5.01)
+        set(W32B_XP_SHIM_SRC src/win32/xp_gthr_cond.c)
     endif()
 
     # Shared Win32 platform & registry library
@@ -83,18 +97,19 @@ if(WIN32)
     # --------------------------------------------------------------------------
     add_executable(msdispatch WIN32
         src/dispatch/msdispatch.cpp
+        ${W32B_XP_SHIM_SRC}
         resources/win32bridge.rc
     )
     target_link_libraries(msdispatch PRIVATE w32b_win32)
     if(MINGW)
-        target_link_options(msdispatch PRIVATE -municode -static -static-libgcc -static-libstdc++ -Wl,--gc-sections)
+        target_link_options(msdispatch PRIVATE ${W32B_MINGW_LINK_FLAGS})
     elseif(MSVC)
         target_link_options(msdispatch PRIVATE /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /MANIFEST:NO)
     endif()
 
     # --------------------------------------------------------------------------
-    # 2. Win32Bridge.exe: Unified Classic Control Center + all 14 Win32 applets,
-    #    Shell Flyouts, and Inbox App Replacements
+    # 2. Win32Bridge.exe: Unified Classic Control Center + all Win32 applets,
+    #    Shell Flyouts, Multi-Shell Bridge, Tweaks, and Inbox App Replacements
     # --------------------------------------------------------------------------
     add_executable(Win32Bridge WIN32
         src/win32/main_gui.cpp
@@ -107,29 +122,33 @@ if(WIN32)
         src/applets/applet_privacy.cpp
         src/applets/applet_bluetooth_apps.cpp
         src/applets/applet_uwp_manager.cpp
+        src/applets/applet_tweaks_shells.cpp
+        src/applets/applet_default_apps.cpp
         src/flyouts/flyout_network.cpp
         src/flyouts/flyout_quickcontrols.cpp
         src/flyouts/flyout_projection.cpp
         src/flyouts/flyout_screenclip.cpp
         src/flyouts/flyout_emoji.cpp
+        src/flyouts/flyout_clipboard.cpp
+        src/flyouts/flyout_desktops.cpp
         src/apps/app_defender.cpp
         src/apps/app_clock.cpp
         src/apps/app_store.cpp
         src/apps/app_photos.cpp
         src/apps/app_search.cpp
+        src/apps/app_recorder_camera.cpp
+        ${W32B_XP_SHIM_SRC}
         resources/win32bridge.rc
     )
     target_link_libraries(Win32Bridge PRIVATE
         w32b_win32
         winmm
-        powrprof
         iphlpapi
-        ws2_32
         wbemuuid
         windowscodecs
     )
     if(MINGW)
-        target_link_options(Win32Bridge PRIVATE -municode -static -static-libgcc -static-libstdc++ -Wl,--gc-sections)
+        target_link_options(Win32Bridge PRIVATE ${W32B_MINGW_LINK_FLAGS})
     elseif(MSVC)
         target_link_options(Win32Bridge PRIVATE /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /MANIFEST:NO)
     endif()

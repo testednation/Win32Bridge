@@ -110,7 +110,7 @@ void update_clocks(ClockState* st, HWND hwnd) {
     SetWindowTextW(st->lbl_sw, fmt_hms_ms(current_sw_seconds(st)).c_str());
 
     if (st->tm_running) {
-        ULONGLONG now = GetTickCount64();
+        ULONGLONG now = get_tick_ms64();
         if (now - st->tm_last_tick >= 1000) {
             int elapsed = static_cast<int>((now - st->tm_last_tick) / 1000);
             st->tm_last_tick += static_cast<ULONGLONG>(elapsed) * 1000;
@@ -228,7 +228,7 @@ LRESULT CALLBACK clock_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                             st->tm_remaining_sec = static_cast<int>(wcstol(mb, nullptr, 10) * 60 + wcstol(sb, nullptr, 10));
                         }
                         if (st->tm_remaining_sec > 0) {
-                            st->tm_last_tick = GetTickCount64();
+                            st->tm_last_tick = get_tick_ms64();
                             st->tm_running = true;
                             SetWindowTextW(st->btn_tm_start, L"Pause");
                         }

@@ -68,6 +68,28 @@ int lv_add_row(HWND lv, const std::vector<std::wstring>& cols, LPARAM lparam = 0
 HWND create_tooltip(HINSTANCE hInst, HWND parent);
 void add_tooltip(HWND tip, HWND parent, HWND ctrl, const wchar_t* text);
 
+// Windows XP SP3 compatibility shims (zero Vista+ static imports)
+ULONGLONG get_tick_ms64();
+bool reg_delete_tree_compat(HKEY root, const wchar_t* subkey);
+
+// Theme Engine (auto / light / dark / classic)
+bool is_dark_theme_active(const std::string& theme_mode);
+void apply_window_theme(HWND hwnd, const std::string& theme_mode);
+
+// Persistent Win32 Clipboard History storage (%APPDATA%\Win32Bridge\clipboard_history.txt)
+struct ClipboardEntry {
+    bool pinned = false;
+    std::wstring text;
+};
+std::vector<ClipboardEntry> load_clipboard_history();
+bool save_clipboard_history(const std::vector<ClipboardEntry>& entries);
+bool append_clipboard_history(const std::wstring& text, int max_items = 50);
+
+// Persistent Notification Toast Log (%APPDATA%\Win32Bridge\notifications.log)
+bool append_notification_log(const std::wstring& title, const std::wstring& body);
+std::vector<std::wstring> load_notification_log();
+bool clear_notification_log();
+
 // Standard Win32 message loop for a standalone applet window
 int run_window_loop(HWND hwnd);
 

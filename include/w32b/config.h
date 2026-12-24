@@ -12,7 +12,11 @@ struct UserConfig {
     bool redirect_edge = true;
     bool block_bloat_and_risk = true;
     bool log_blocked_uris = false;
-    std::string custom_browser; // optional explicit browser exe for microsoft-edge:
+    std::string custom_browser;      // optional explicit browser exe for microsoft-edge:
+    std::string theme_mode = "auto"; // "auto", "light", "dark", "classic"
+    std::string preferred_shell_id;  // e.g. "openshell", "retrobar", "cairo", "custom"
+    std::string custom_shell_path;   // explicit path to any custom shell executable
+    int clipboard_max_items = 50;
 
     // Map of "scheme" or "scheme:target" -> custom action string:
     //   "block"                 -> RouteKind::BlockStub
@@ -29,6 +33,11 @@ std::string serialize_config_ini(const UserConfig& cfg);
 
 // Load/save from filesystem path
 bool load_config_file(const std::string& path, UserConfig& out);
+inline UserConfig load_config_file(const std::string& path) {
+    UserConfig cfg;
+    load_config_file(path, cfg);
+    return cfg;
+}
 bool save_config_file(const std::string& path, const UserConfig& cfg);
 
 } // namespace w32b

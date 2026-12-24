@@ -99,7 +99,7 @@ int dispatch_uri(const std::wstring& raw_wuri, const w32b::UserConfig& cfg) {
 }
 
 void print_help() {
-    printf("Win32Bridge Protocol Dispatcher (msdispatch.exe v1.3.1)\n"
+    printf("Win32Bridge Protocol Dispatcher (msdispatch.exe v2.0.0)\n"
            "Usage:\n"
            "  msdispatch.exe <ms-uri>             Dispatch a Windows ms-* URI\n"
            "  msdispatch.exe --install            Install HKCU protocol overrides (with backup)\n"
@@ -108,10 +108,12 @@ void print_help() {
            "  msdispatch.exe --list               List all built-in routes\n"
            "  msdispatch.exe --test <ms-uri>      Dry-run URI resolution without launching\n"
            "  msdispatch.exe --export-reg <file>  Export HKCU .reg file\n"
+           "  msdispatch.exe --tweaks             Open Classic Explorer & Win10/11 Tweaks GUI\n"
+           "  msdispatch.exe --shells             Open Multi-Shell Companion Bridge GUI (Any Shell)\n"
            "  msdispatch.exe --uwp                Open UWP Rename / Disable / Remove Manager GUI\n"
            "  msdispatch.exe --uwp-list           List all cataloged Windows 8-11 UWP components\n"
            "  msdispatch.exe --noop               Silent no-op stub (used by IFEO UWP disable)\n"
-           "  msdispatch.exe --tray               Launch Taskbar Tray Companion & click interceptor\n"
+           "  msdispatch.exe --tray               Launch Taskbar Tray Companion & Clipboard History\n"
            "  msdispatch.exe --hub                Open Win32Bridge Control Center GUI\n");
 }
 
@@ -147,6 +149,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         w32b::launch_sibling_exe(L"Win32Bridge.exe", L"");
     } else if (arg1 == L"--tray") {
         w32b::launch_sibling_exe(L"Win32Bridge.exe", L"--tray");
+    } else if (arg1 == L"--tweaks") {
+        w32b::launch_sibling_exe(L"Win32Bridge.exe", L"--applet tweaks");
+    } else if (arg1 == L"--shells") {
+        w32b::launch_sibling_exe(L"Win32Bridge.exe", L"--applet shells");
     } else if (arg1 == L"--uwp") {
         w32b::launch_sibling_exe(L"Win32Bridge.exe", L"--applet uwp");
     } else if (arg1 == L"--uwp-list") {

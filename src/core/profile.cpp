@@ -1,0 +1,97 @@
+#include "w32b/profile.h"
+#include "w32b/uri.h"
+
+#include <fstream>
+#include <sstream>
+
+namespace w32b {
+
+static std::string trim_s(const std::string& s) {
+    size_t a = 0;
+    while (a < s.size() && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n')) ++a;
+    size_t b = s.size();
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n')) --b;
+    return s.substr(a, b - a);
+}
+
+static bool to_bool(const std::string& v, bool def_v) {
+    std::string l = to_lower_ascii(trim_s(v));
+    if (l == "1" || l == "true" || l == "yes") return true;
+    if (l == "0" || l == "false" || l == "no") return false;
+    return def_v;
+}
+
+std::string serialize_portable_profile(const PortableProfile& prof) {
+    std::ostringstream oss;
+    oss << "; Win32Bridge Portable Profile Bundle (.w32b v2)\n";
+    oss << serialize_config_ini(prof.config) << "\n";
+    oss << "[Tweaks]\n";
+    oss << "classic_context_menu=" << (prof.tweaks.classic_context_menu ? "1" : "0") << "\n";
+    oss << "show_file_extensions=" << (prof.tweaks.show_file_extensions ? "1" : "0") << "\n";
+    oss << "show_hidden_files=" << (prof.tweaks.show_hidden_files ? "1" : "0") << "\n";
+    oss << "disable_lock_screen=" << (prof.tweaks.disable_lock_screen ? "1" : "0") << "\n";
+    oss << "disable_recall_ai=" << (prof.tweaks.disable_recall_ai ? "1" : "0") << "\n";
+    oss << "disable_bing_start_search=" << (prof.tweaks.disable_bing_start_search ? "1" : "0") << "\n";
+    oss << "show_clock_seconds=" << (prof.tweaks.show_clock_seconds ? "1" : "0") << "\n";
+    oss << "disable_aero_shake=" << (prof.tweaks.disable_aero_shake ? "1" : "0") << "\n";
+    oss << "\n[UwpDisabled]\n";
+    for (const auto& id : prof.disabled_uwp_ids) {
+        if (!id.empty()) oss << id << "=1\n";
+    }
+    return oss.str();
+}
+
+PortableProfile parse_portable_profile(const std::string& text) {
+    PortableProfile prof;
+    prof.config = parse_config_ini(text);
+
+    std::istringstream iss(text);
+    std::string line, section;
+    while (std::getline(iss, line)) {
+        std::string t = trim_s(line);
+        if (t.empty() || t[0] == ';' || t[0] == '#') continue;
+        if (t.front() == '[' && t.back() == ']') {
+            section = to_lower_ascii(trim_s(t.substr(1, t.size() - 2)));
+            continue;
+        }
+        size_t eq = t.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = to_lower_ascii(trim_s(t.substr(0, eq)));
+        std::string v = trim_s(t.substr(eq + 1));
+
+        if (section == "tweaks") {
+            if (k == "classic_context_menu") prof.tweaks.classic_context_menu = to_bool(v, false);
+            else if (k == "show_file_extensions") prof.tweaks.show_file_extensions = to_bool(v, true);
+            else if (k == "show_hidden_files") prof.tweaks.show_hidden_files = to_bool(v, false);
+            else if (k == "disable_lock_screen") prof.tweaks.disable_lock_screen = to_bool(v, false);
+            else if (k == "disable_recall_ai") prof.tweaks.disable_recall_ai = to_bool(v, false);
+            else if (k == "disable_bing_start_search") prof.tweaks.disable_bing_start_search = to_bool(v, false);
+            else if (k == "show_clock_seconds") prof.tweaks.show_clock_seconds = to_bool(v, false);
+            else if (k == "disable_aero_shake") prof.tweaks.disable_aero_shake = to_bool(v, false);
+        } else if (section == "uwpdisabled") {
+            if (!k.empty() && to_bool(v, false)) {
+                prof.disabled_uwp_ids.push_back(k);
+            }
+        }
+    }
+    return prof;
+}
+
+bool save_portable_profile_file(const std::string& path, const PortableProfile& prof) {
+    std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
+    if (!ofs.is_open()) return false;
+    std::string data = serialize_portable_profile(prof);
+    ofs.write(data.data(), static_cast<std::streamsize>(data.size()));
+    return ofs.good();
+}
+
+bool load_portable_profile_file(const std::string& path, PortableProfile& out) {
+    std::ifstream ifs(path);
+    if (!ifs.is_open()) return false;
+    std::ostringstream ss;
+    ss << ifs.rdbuf();
+    out = parse_portable_profile(ss.str());
+    return true;
+}
+
+} // namespace w32b

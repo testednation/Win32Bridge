@@ -1,5 +1,7 @@
 #include "w32b/config.h"
+#include "w32b/profile.h"
 #include "w32b/routes.h"
+#include "w32b/shells.h"
 #include "w32b/uri.h"
 #include "w32b/uwp_manager.h"
 #include "w32b/wifi_xml.h"
@@ -276,6 +278,39 @@ static void test_uwp_manager_core() {
     CHECK(parsed[2].kind == "service" && parsed[2].backup_value == "2");
 }
 
+static void test_shells_and_portable_profile() {
+    const auto& shells = w32b::known_shells();
+    CHECK(shells.size() >= 9);
+    CHECK(w32b::find_shell_by_id("openshell") != nullptr);
+    CHECK(w32b::find_shell_by_id("retrobar") != nullptr);
+    CHECK(w32b::find_shell_by_id("cairo") != nullptr);
+    CHECK(w32b::find_shell_by_id("blackbox") != nullptr);
+    CHECK(w32b::find_shell_by_id("windhawk") != nullptr);
+    CHECK(w32b::find_shell_by_id("explorerpatcher") != nullptr);
+
+    w32b::PortableProfile prof;
+    prof.config.theme_mode = "dark";
+    prof.config.preferred_shell_id = "retrobar";
+    prof.config.custom_shell_path = "C:\\Shells\\MyCustomShell.exe";
+    prof.config.clipboard_max_items = 80;
+    prof.config.overrides["ms-settings:display"] = "applet:display";
+    prof.tweaks.classic_context_menu = true;
+    prof.tweaks.disable_recall_ai = true;
+    prof.tweaks.show_clock_seconds = true;
+    prof.disabled_uwp_ids = {"widgets", "copilot", "feedback"};
+
+    std::string raw = w32b::serialize_portable_profile(prof);
+    w32b::PortableProfile back = w32b::parse_portable_profile(raw);
+    CHECK(back.config.theme_mode == "dark");
+    CHECK(back.config.preferred_shell_id == "retrobar");
+    CHECK(back.config.custom_shell_path == "C:\\Shells\\MyCustomShell.exe");
+    CHECK(back.config.clipboard_max_items == 80);
+    CHECK(back.tweaks.classic_context_menu == true);
+    CHECK(back.tweaks.disable_recall_ai == true);
+    CHECK(back.tweaks.show_clock_seconds == true);
+    CHECK(back.disabled_uwp_ids.size() == 3);
+}
+
 int main() {
     test_uri_parsing();
     test_edge_redirect();
@@ -284,6 +319,7 @@ int main() {
     test_config_ini_and_overrides();
     test_wifi_xml_profiles();
     test_uwp_manager_core();
+    test_shells_and_portable_profile();
 
     if (g_failures == 0) {
         std::cout << "ALL WIN32BRIDGE CORE TESTS PASSED.\n";

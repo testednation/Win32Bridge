@@ -141,7 +141,7 @@ bool install_protocol_handlers(const std::wstring& dispatch_exe_path,
         if (!is_group_enabled(ms.group, cfg)) {
             // If previously managed by Win32Bridge and now unchecked, remove override
             if (!read_reg_sz(HKEY_CURRENT_USER, base_key, kBridgeMarkerValue).empty()) {
-                RegDeleteTreeW(HKEY_CURRENT_USER, base_key.c_str());
+                reg_delete_tree_compat(HKEY_CURRENT_USER, base_key.c_str());
             }
             continue;
         }
@@ -180,7 +180,7 @@ bool uninstall_protocol_handlers(int& removed_count, std::wstring& status_msg) {
         std::wstring wscheme = utf8_to_wide(ms.scheme);
         std::wstring base_key = L"Software\\Classes\\" + wscheme;
         if (!read_reg_sz(HKEY_CURRENT_USER, base_key, kBridgeMarkerValue).empty()) {
-            if (RegDeleteTreeW(HKEY_CURRENT_USER, base_key.c_str()) == ERROR_SUCCESS) {
+            if (reg_delete_tree_compat(HKEY_CURRENT_USER, base_key.c_str())) {
                 ++removed_count;
             }
         }

@@ -263,11 +263,11 @@ void refresh_adapters(WifiState* st) {
         for (auto* ua = a->FirstUnicastAddress; ua != nullptr; ua = ua->Next) {
             if (ua->Address.lpSockaddr && ua->Address.lpSockaddr->sa_family == AF_INET) {
                 auto* sin = reinterpret_cast<sockaddr_in*>(ua->Address.lpSockaddr);
-                char ipbuf[64] = {};
-                if (InetNtopA(AF_INET, &sin->sin_addr, ipbuf, sizeof(ipbuf))) {
-                    ip_str = utf8_to_wide(ipbuf);
-                    break;
-                }
+                const unsigned char* b = reinterpret_cast<const unsigned char*>(&sin->sin_addr);
+                wchar_t ipbuf[32] = {};
+                swprintf(ipbuf, 32, L"%u.%u.%u.%u", b[0], b[1], b[2], b[3]);
+                ip_str = ipbuf;
+                break;
             }
         }
         std::wstring status = (a->OperStatus == IfOperStatusUp) ? L"Up" : L"Disconnected";

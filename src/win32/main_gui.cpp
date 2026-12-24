@@ -23,16 +23,23 @@ int dispatch_applet_by_id(HINSTANCE hInst, const std::string& applet_id, const s
     if (id == "bluetooth")                      return run_applet_bluetooth_apps(hInst, uri, 0);
     if (id == "apps")                           return run_applet_bluetooth_apps(hInst, uri, 1);
     if (id == "uwp")                            return run_applet_uwp_manager(hInst, uri);
+    if (id == "tweaks")                         return run_applet_tweaks_shells(hInst, uri, 0);
+    if (id == "shells")                         return run_applet_tweaks_shells(hInst, uri, 1);
+    if (id == "defaultapps")                    return run_applet_default_apps(hInst, uri);
     if (id == "flyout-net")                     return run_flyout_network(hInst, uri);
     if (id == "flyout-controls")                return run_flyout_quickcontrols(hInst, uri);
     if (id == "flyout-project")                 return run_flyout_projection(hInst, uri);
     if (id == "flyout-clip")                    return run_flyout_screenclip(hInst, uri);
     if (id == "flyout-emoji")                   return run_flyout_emoji(hInst, uri);
+    if (id == "clipboard")                      return run_flyout_clipboard(hInst, uri);
+    if (id == "desktops")                       return run_flyout_desktops(hInst, uri);
     if (id == "defender")                       return run_app_defender(hInst, uri);
     if (id == "clock")                          return run_app_clock(hInst, uri);
     if (id == "store")                          return run_app_store(hInst, uri);
     if (id == "photos")                         return run_app_photos(hInst, uri);
     if (id == "search")                         return run_app_search(hInst, uri);
+    if (id == "recorder")                       return run_app_recorder(hInst, uri);
+    if (id == "camera")                         return run_app_camera(hInst, uri);
     return run_hub_window(hInst);
 }
 

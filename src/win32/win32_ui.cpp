@@ -414,6 +414,255 @@ void add_tooltip(HWND tip, HWND parent, HWND ctrl, const wchar_t* text) {
     SendMessageW(tip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&ti));
 }
 
+ULONGLONG get_tick_ms64() {
+    static int resolved = 0;
+    using GetTick64Fn = ULONGLONG(WINAPI*)();
+    static GetTick64Fn fn = nullptr;
+    if (!resolved) {
+        HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+        if (k32) fn = reinterpret_cast<GetTick64Fn>(GetProcAddress(k32, "GetTickCount64"));
+        resolved = 1;
+    }
+    if (fn) return fn();
+    return static_cast<ULONGLONG>(GetTickCount());
+}
+
+bool reg_delete_tree_compat(HKEY root, const wchar_t* subkey) {
+    if (!root || !subkey || !subkey[0]) return false;
+    HMODULE adv = GetModuleHandleW(L"advapi32.dll");
+    if (adv) {
+        using RegDelTreeFn = LSTATUS(WINAPI*)(HKEY, LPCWSTR);
+        auto fn = reinterpret_cast<RegDelTreeFn>(GetProcAddress(adv, "RegDeleteTreeW"));
+        if (fn) return fn(root, subkey) == ERROR_SUCCESS;
+    }
+    return SHDeleteKeyW(root, subkey) == ERROR_SUCCESS;
+}
+
+bool is_dark_theme_active(const std::string& theme_mode) {
+    if (theme_mode == "dark") return true;
+    if (theme_mode == "light" || theme_mode == "classic") return false;
+    // "auto": inspect Windows 10/11 AppsUseLightTheme
+    HKEY hk = nullptr;
+    DWORD light = 1;
+    DWORD cb = sizeof(light);
+    if (RegOpenKeyExW(HKEY_CURRENT_USER,
+                      L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                      0, KEY_READ, &hk) == ERROR_SUCCESS) {
+        RegQueryValueExW(hk, L"AppsUseLightTheme", nullptr, nullptr, reinterpret_cast<LPBYTE>(&light), &cb);
+        RegCloseKey(hk);
+    }
+    return light == 0;
+}
+
+static BOOL CALLBACK enum_clear_uxtheme(HWND child, LPARAM lp) {
+    using SetWinThemeFn = HRESULT(WINAPI*)(HWND, LPCWSTR, LPCWSTR);
+    auto fn = reinterpret_cast<SetWinThemeFn>(lp);
+    if (fn) fn(child, L"", L"");
+    return TRUE;
+}
+
+void apply_window_theme(HWND hwnd, const std::string& theme_mode) {
+    if (!hwnd) return;
+    if (theme_mode == "classic") {
+        HMODULE ux = LoadLibraryW(L"uxtheme.dll");
+        if (ux) {
+            using SetWinThemeFn = HRESULT(WINAPI*)(HWND, LPCWSTR, LPCWSTR);
+            auto fn = reinterpret_cast<SetWinThemeFn>(GetProcAddress(ux, "SetWindowTheme"));
+            if (fn) {
+                fn(hwnd, L"", L"");
+                EnumChildWindows(hwnd, enum_clear_uxtheme, reinterpret_cast<LPARAM>(fn));
+            }
+            FreeLibrary(ux);
+        }
+        return;
+    }
+
+    BOOL dark = is_dark_theme_active(theme_mode) ? TRUE : FALSE;
+    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    if (dwm) {
+        using DwmSetAttrFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+        auto fn = reinterpret_cast<DwmSetAttrFn>(GetProcAddress(dwm, "DwmSetWindowAttribute"));
+        if (fn) {
+            // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 20H1+/Win11), 19 = Win10 1903
+            if (FAILED(fn(hwnd, 20, &dark, sizeof(dark)))) {
+                fn(hwnd, 19, &dark, sizeof(dark));
+            }
+        }
+        FreeLibrary(dwm);
+    }
+}
+
+static std::string escape_line_utf8(const std::string& in) {
+    std::string out;
+    out.reserve(in.size() + 8);
+    for (char c : in) {
+        if (c == '\\') out += "\\\\";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\n') out += "\\n";
+        else out.push_back(c);
+    }
+    return out;
+}
+
+static std::string unescape_line_utf8(const std::string& in) {
+    std::string out;
+    out.reserve(in.size());
+    for (size_t i = 0; i < in.size(); ++i) {
+        if (in[i] == '\\' && i + 1 < in.size()) {
+            char n = in[++i];
+            if (n == 'n') out.push_back('\n');
+            else if (n == 'r') out.push_back('\r');
+            else if (n == '\\') out.push_back('\\');
+            else out.push_back(n);
+        } else {
+            out.push_back(in[i]);
+        }
+    }
+    return out;
+}
+
+std::vector<ClipboardEntry> load_clipboard_history() {
+    std::vector<ClipboardEntry> out;
+    std::wstring path = get_appdata_dir() + L"\\clipboard_history.txt";
+    HANDLE hf = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return out;
+    DWORD sz = GetFileSize(hf, nullptr);
+    if (sz > 0 && sz < 4 * 1024 * 1024) {
+        std::string raw(sz, '\0');
+        DWORD read_bytes = 0;
+        if (ReadFile(hf, &raw[0], sz, &read_bytes, nullptr)) {
+            raw.resize(read_bytes);
+            size_t pos = 0;
+            while (pos < raw.size()) {
+                size_t nl = raw.find('\n', pos);
+                std::string line = (nl == std::string::npos) ? raw.substr(pos) : raw.substr(pos, nl - pos);
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.size() >= 2 && line[1] == '|') {
+                    ClipboardEntry e;
+                    e.pinned = (line[0] == 'P');
+                    e.text = utf8_to_wide(unescape_line_utf8(line.substr(2)));
+                    if (!e.text.empty()) out.push_back(std::move(e));
+                }
+                if (nl == std::string::npos) break;
+                pos = nl + 1;
+            }
+        }
+    }
+    CloseHandle(hf);
+    return out;
+}
+
+bool save_clipboard_history(const std::vector<ClipboardEntry>& entries) {
+    std::wstring path = get_appdata_dir() + L"\\clipboard_history.txt";
+    std::string buf;
+    for (const auto& e : entries) {
+        if (e.text.empty()) continue;
+        buf.push_back(e.pinned ? 'P' : 'N');
+        buf.push_back('|');
+        buf += escape_line_utf8(wide_to_utf8(e.text));
+        buf.push_back('\n');
+    }
+    HANDLE hf = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                            nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    BOOL ok = buf.empty() ? TRUE : WriteFile(hf, buf.data(), static_cast<DWORD>(buf.size()), &written, nullptr);
+    CloseHandle(hf);
+    return ok != FALSE;
+}
+
+bool append_clipboard_history(const std::wstring& text, int max_items) {
+    if (text.empty()) return false;
+    if (max_items < 5) max_items = 5;
+    if (max_items > 200) max_items = 200;
+    auto entries = load_clipboard_history();
+    bool was_pinned = false;
+    for (auto it = entries.begin(); it != entries.end(); ) {
+        if (it->text == text) {
+            was_pinned = was_pinned || it->pinned;
+            it = entries.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    ClipboardEntry ne;
+    ne.pinned = was_pinned;
+    ne.text = text;
+    entries.insert(entries.begin(), std::move(ne));
+
+    // Trim oldest unpinned items beyond max_items
+    while (static_cast<int>(entries.size()) > max_items) {
+        int remove_idx = -1;
+        for (int i = static_cast<int>(entries.size()) - 1; i >= 0; --i) {
+            if (!entries[static_cast<size_t>(i)].pinned) {
+                remove_idx = i;
+                break;
+            }
+        }
+        if (remove_idx < 0) break;
+        entries.erase(entries.begin() + remove_idx);
+    }
+    return save_clipboard_history(entries);
+}
+
+bool append_notification_log(const std::wstring& title, const std::wstring& body) {
+    std::wstring path = get_appdata_dir() + L"\\notifications.log";
+    SYSTEMTIME st = {};
+    GetLocalTime(&st);
+    wchar_t ts[32] = {};
+    swprintf(ts, 32, L"[%02u:%02u:%02u] ", st.wHour, st.wMinute, st.wSecond);
+    std::wstring line = std::wstring(ts) + title + L": " + body;
+    auto items = load_notification_log();
+    items.insert(items.begin(), line);
+    if (items.size() > 60) items.resize(60);
+
+    std::string buf;
+    for (const auto& it : items) {
+        buf += escape_line_utf8(wide_to_utf8(it)) + "\n";
+    }
+    HANDLE hf = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                            nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    BOOL ok = WriteFile(hf, buf.data(), static_cast<DWORD>(buf.size()), &written, nullptr);
+    CloseHandle(hf);
+    return ok != FALSE;
+}
+
+std::vector<std::wstring> load_notification_log() {
+    std::vector<std::wstring> out;
+    std::wstring path = get_appdata_dir() + L"\\notifications.log";
+    HANDLE hf = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hf == INVALID_HANDLE_VALUE) return out;
+    DWORD sz = GetFileSize(hf, nullptr);
+    if (sz > 0 && sz < 1024 * 1024) {
+        std::string raw(sz, '\0');
+        DWORD read_bytes = 0;
+        if (ReadFile(hf, &raw[0], sz, &read_bytes, nullptr)) {
+            raw.resize(read_bytes);
+            size_t pos = 0;
+            while (pos < raw.size()) {
+                size_t nl = raw.find('\n', pos);
+                std::string line = (nl == std::string::npos) ? raw.substr(pos) : raw.substr(pos, nl - pos);
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (!line.empty()) out.push_back(utf8_to_wide(unescape_line_utf8(line)));
+                if (nl == std::string::npos) break;
+                pos = nl + 1;
+            }
+        }
+    }
+    CloseHandle(hf);
+    return out;
+}
+
+bool clear_notification_log() {
+    std::wstring path = get_appdata_dir() + L"\\notifications.log";
+    DeleteFileW(path.c_str());
+    return true;
+}
+
 int run_window_loop(HWND hwnd) {
     if (!hwnd) return 1;
     ShowWindow(hwnd, SW_SHOW);
