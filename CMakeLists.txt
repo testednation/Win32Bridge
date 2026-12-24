@@ -5,6 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+if(MSVC)
+    # Statically link MSVC runtime across ALL targets so zero vcruntime DLLs are required
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 option(W32B_BUILD_TESTS "Build cross-platform core unit tests" ON)
 
 # ==============================================================================
@@ -56,8 +61,6 @@ if(WIN32)
     )
 
     if(MSVC)
-        # Statically link MSVC runtime so zero vcruntime DLLs are required
-        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
         add_compile_options(/W3 /utf-8 /EHsc)
     elseif(MINGW)
         add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-cast-function-type -fno-exceptions)
@@ -84,7 +87,7 @@ if(WIN32)
     if(MINGW)
         target_link_options(msdispatch PRIVATE -municode -static -static-libgcc -static-libstdc++ -Wl,--gc-sections)
     elseif(MSVC)
-        target_link_options(msdispatch PRIVATE /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS)
+        target_link_options(msdispatch PRIVATE /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /MANIFEST:NO)
     endif()
 
     # --------------------------------------------------------------------------
@@ -124,6 +127,6 @@ if(WIN32)
     if(MINGW)
         target_link_options(Win32Bridge PRIVATE -municode -static -static-libgcc -static-libstdc++ -Wl,--gc-sections)
     elseif(MSVC)
-        target_link_options(Win32Bridge PRIVATE /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS)
+        target_link_options(Win32Bridge PRIVATE /ENTRY:wWinMainCRTStartup /SUBSYSTEM:WINDOWS /MANIFEST:NO)
     endif()
 endif()

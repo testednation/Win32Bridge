@@ -54,6 +54,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Configure & Build (MSVC ${{ matrix.arch }})
+        shell: cmd
         run: |
           cmake -S . -B build-${{ matrix.arch }} -A ${{ matrix.plat }}
           cmake --build build-${{ matrix.arch }} --config Release
