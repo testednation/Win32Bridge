@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(Win32Bridge VERSION 1.2.0 LANGUAGES C CXX)
+project(Win32Bridge VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,7 +13,7 @@ endif()
 option(W32B_BUILD_TESTS "Build cross-platform core unit tests" ON)
 
 # ==============================================================================
-# Core cross-platform static library (URI parser, route table, INI config, Wi-Fi XML)
+# Core cross-platform static library (URI parser, route table, INI config, Wi-Fi XML, UWP catalog)
 # Builds on Linux (for unit tests) and Windows (MinGW / MSVC)
 # ==============================================================================
 add_library(w32b_core STATIC
@@ -21,6 +21,7 @@ add_library(w32b_core STATIC
     src/core/routes.cpp
     src/core/config.cpp
     src/core/wifi_xml.cpp
+    src/core/uwp_manager.cpp
 )
 target_include_directories(w32b_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -105,6 +106,7 @@ if(WIN32)
         src/applets/applet_update.cpp
         src/applets/applet_privacy.cpp
         src/applets/applet_bluetooth_apps.cpp
+        src/applets/applet_uwp_manager.cpp
         src/flyouts/flyout_network.cpp
         src/flyouts/flyout_quickcontrols.cpp
         src/flyouts/flyout_projection.cpp

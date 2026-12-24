@@ -21,9 +21,10 @@ enum HubCtrlId {
     ID_STATUS = 101,
 
     // Top Quick-Start Header buttons
-    ID_HDR_QUICK_ENABLE = 110,
-    ID_HDR_START_TRAY   = 111,
-    ID_HDR_BEGINNER_HELP = 112,
+    ID_HDR_QUICK_ENABLE  = 110,
+    ID_HDR_START_TRAY    = 111,
+    ID_HDR_UWP_MGR       = 112,
+    ID_HDR_BEGINNER_HELP = 113,
 
     // Tab 0: Launchpad buttons (200..230)
     ID_BTN_BASE = 200,
@@ -213,20 +214,20 @@ void launch_selected_route(HubState* st) {
 
 void show_beginner_guide(HWND hwnd) {
     MessageBoxW(hwnd,
-        L"Welcome to Win32Bridge v1.2.0!\n\n"
+        L"Welcome to Win32Bridge v1.3.0!\n\n"
         L"WHAT DOES THIS DO?\n"
         L"Windows 8, 10, and 11 use special 'ms-*:' links (like ms-settings:display) to open slow modern UWP apps and flyouts. "
         L"Win32Bridge replaces them with fast, classic native Win32 tools.\n\n"
-        L"HOW TO GET STARTED (3 EASY STEPS):\n"
+        L"HOW TO GET STARTED (4 EASY STEPS):\n"
         L"1. Try any tool right here on the Launchpad tab — nothing on your PC is changed yet!\n"
-        L"2. Click 'Quick Enable (HKCU)' to redirect Windows ms-* links to Win32Bridge for your user account (a backup is saved automatically).\n"
-        L"3. Click 'Start Tray Companion' to add a handy taskbar icon and enable quick hotkeys:\n"
+        L"2. Click 'Quick Enable' to redirect Windows ms-* links to Win32Bridge for your user account (a backup is saved automatically).\n"
+        L"3. Click 'Start Tray' to add a handy taskbar icon and enable quick hotkeys:\n"
         L"     Ctrl+Alt+A = Quick Controls   |   Ctrl+Alt+N = Wi-Fi Flyout\n"
         L"     Ctrl+Alt+S = Screen Clipper   |   Ctrl+Alt+P = Display Projection\n"
-        L"     Ctrl+Alt+E = Emoji Picker     |   Ctrl+Alt+W = Open This Hub\n\n"
+        L"     Ctrl+Alt+E = Emoji Picker     |   Ctrl+Alt+W = Open This Hub\n"
+        L"4. Optional: Click 'UWP Manager' to Rename (.w32b_disabled), Disable (IFEO/Services), or Remove UWP apps — with 1-click Restore All!\n\n"
         L"100% REVERSIBLE:\n"
-        L"Go to the 'Setup & Restore' tab and click 'Restore Windows Defaults' anytime to undo all registry changes cleanly.\n"
-        L"Hold Shift while clicking the taskbar clock/tray to temporarily bypass the Tray Companion.",
+        L"Go to 'Setup, Registry & Restore' or 'UWP Manager' anytime to restore Windows defaults cleanly.",
         L"Win32Bridge — Beginner Guide", MB_OK | MB_ICONINFORMATION);
 }
 
@@ -247,27 +248,32 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
             // --- Top Beginner Welcome & Quick-Start Header ---
             HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge — Classic Win32 Control Center",
-                WS_CHILD | WS_VISIBLE, 16, 10, 440, 26, hwnd, nullptr, st->hInst, nullptr);
+                WS_CHILD | WS_VISIBLE, 16, 10, 415, 26, hwnd, nullptr, st->hInst, nullptr);
             CreateWindowExW(0, L"STATIC",
                 L"Hover any button for a beginner tip. Zero UWP, zero WebView2, 100% reversible.",
-                WS_CHILD | WS_VISIBLE, 16, 39, 465, 20, hwnd, nullptr, st->hInst, nullptr);
+                WS_CHILD | WS_VISIBLE, 16, 39, 425, 20, hwnd, nullptr, st->hInst, nullptr);
 
-            HWND btn_qenable = CreateWindowExW(0, L"BUTTON", L"Quick Enable (HKCU)",
-                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 496, 18, 145, 32,
+            HWND btn_qenable = CreateWindowExW(0, L"BUTTON", L"Quick Enable",
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 446, 18, 112, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_QUICK_ENABLE), st->hInst, nullptr);
-            HWND btn_qtray = CreateWindowExW(0, L"BUTTON", L"Start Tray Companion",
-                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 649, 18, 145, 32,
+            HWND btn_qtray = CreateWindowExW(0, L"BUTTON", L"Start Tray",
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 565, 18, 100, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_START_TRAY), st->hInst, nullptr);
+            HWND btn_quwp = CreateWindowExW(0, L"BUTTON", L"UWP Manager...",
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 672, 18, 126, 32,
+                hwnd, reinterpret_cast<HMENU>(ID_HDR_UWP_MGR), st->hInst, nullptr);
             HWND btn_qhelp = CreateWindowExW(0, L"BUTTON", L"Beginner Guide (?)",
-                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 802, 18, 120, 32,
+                WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 805, 18, 118, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_BEGINNER_HELP), st->hInst, nullptr);
 
             add_tooltip(st->tip, hwnd, btn_qenable,
                 L"One-click setup: registers Win32Bridge for ms-settings:, taskbar flyouts, and inbox apps (current user only). Automatically saves a backup snapshot first.");
             add_tooltip(st->tip, hwnd, btn_qtray,
                 L"Starts the tiny Win32Bridge icon in your taskbar tray and lets clicking Win10/11 Quick Settings or Clock open Win32Bridge directly. Hold Shift while clicking to bypass.");
+            add_tooltip(st->tip, hwnd, btn_quwp,
+                L"Rename (.w32b_disabled), Disable (IFEO/Services/Policies), Remove (Appx), or 1-click Restore all 42 Windows 8-11 UWP components.");
             add_tooltip(st->tip, hwnd, btn_qhelp,
-                L"New to Win32Bridge? Click for a plain-English 3-step overview, hotkey cheat sheet, and how to undo changes anytime.");
+                L"New to Win32Bridge? Click for a plain-English overview, hotkey cheat sheet, and how to undo changes anytime.");
 
             // --- Main Tab Control ---
             st->tab = CreateWindowExW(0, WC_TABCONTROLW, L"",
@@ -283,7 +289,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             TabCtrl_InsertItem(st->tab, 2, &ti);
 
             st->status = CreateWindowExW(0, STATUSCLASSNAMEW,
-                L"Win32Bridge v1.2.0 — Tip: Hover over any button to see a beginner explanation.",
+                L"Win32Bridge v1.3.0 — Tip: Hover over any button to see a beginner explanation.",
                 WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                 0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(ID_STATUS), st->hInst, nullptr);
 
@@ -466,6 +472,10 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 show_beginner_guide(hwnd);
                 return 0;
             }
+            if (id == ID_HDR_UWP_MGR) {
+                launch_sibling_exe(L"Win32Bridge.exe", L"--applet uwp");
+                return 0;
+            }
             if (id == ID_HDR_START_TRAY) {
                 launch_sibling_exe(L"Win32Bridge.exe", L"--tray");
                 SendMessageW(st->status, SB_SETTEXTW, 0,
@@ -560,7 +570,7 @@ int run_hub_window(HINSTANCE hInst) {
     st.hInst = hInst;
 
     HWND hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"Win32Bridge v1.2.0 — Classic Win32 Control Center",
+        0, wc.lpszClassName, L"Win32Bridge v1.3.0 — Classic Win32 Control Center",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 950, 666,
         nullptr, nullptr, hInst, &st);

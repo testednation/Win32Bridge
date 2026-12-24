@@ -4,6 +4,7 @@
 #include "w32b/registry.h"
 #include "w32b/routes.h"
 #include "w32b/uri.h"
+#include "w32b/uwp_manager.h"
 #include "w32b/win32_ui.h"
 
 #include <windows.h>
@@ -98,7 +99,7 @@ int dispatch_uri(const std::wstring& raw_wuri, const w32b::UserConfig& cfg) {
 }
 
 void print_help() {
-    printf("Win32Bridge Protocol Dispatcher (msdispatch.exe v1.2.0)\n"
+    printf("Win32Bridge Protocol Dispatcher (msdispatch.exe v1.3.0)\n"
            "Usage:\n"
            "  msdispatch.exe <ms-uri>             Dispatch a Windows ms-* URI\n"
            "  msdispatch.exe --install            Install HKCU protocol overrides (with backup)\n"
@@ -107,6 +108,9 @@ void print_help() {
            "  msdispatch.exe --list               List all built-in routes\n"
            "  msdispatch.exe --test <ms-uri>      Dry-run URI resolution without launching\n"
            "  msdispatch.exe --export-reg <file>  Export HKCU .reg file\n"
+           "  msdispatch.exe --uwp                Open UWP Rename / Disable / Remove Manager GUI\n"
+           "  msdispatch.exe --uwp-list           List all cataloged Windows 8-11 UWP components\n"
+           "  msdispatch.exe --noop               Silent no-op stub (used by IFEO UWP disable)\n"
            "  msdispatch.exe --tray               Launch Taskbar Tray Companion & click interceptor\n"
            "  msdispatch.exe --hub                Open Win32Bridge Control Center GUI\n");
 }
@@ -117,6 +121,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return 1;
+
+    // Fast path for IFEO UWP disable stub — exit immediately with zero I/O
+    if (argc >= 2 && wcscmp(argv[1], L"--noop") == 0) {
+        LocalFree(argv);
+        return 0;
+    }
 
     w32b::UserConfig cfg;
     w32b::load_config_file(w32b::get_config_path_utf8(), cfg);
@@ -137,6 +147,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         w32b::launch_sibling_exe(L"Win32Bridge.exe", L"");
     } else if (arg1 == L"--tray") {
         w32b::launch_sibling_exe(L"Win32Bridge.exe", L"--tray");
+    } else if (arg1 == L"--uwp") {
+        w32b::launch_sibling_exe(L"Win32Bridge.exe", L"--applet uwp");
+    } else if (arg1 == L"--uwp-list") {
+        attach_parent_console_if_present();
+        for (const auto& c : w32b::uwp_catalog()) {
+            printf("%-18s [%-16s | %-20s] %s\n",
+                   c.id, w32b::uwp_kind_name(c.kind), w32b::uwp_tier_name(c.tier), c.display_name);
+        }
     } else if (arg1 == L"--install") {
         attach_parent_console_if_present();
         int count = 0;

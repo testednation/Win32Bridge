@@ -38,7 +38,8 @@ enum TrayMenuId {
     IDM_CLOCK    = 9008,
     IDM_UPDATE   = 9009,
     IDM_DEFENDER = 9010,
-    IDM_HUB      = 9011,
+    IDM_UWP      = 9011,
+    IDM_HUB      = 9012,
     IDM_HOOK_TOGGLE = 9020,
     IDM_STARTUP_TOGGLE = 9021,
     IDM_EXIT     = 9099,
@@ -172,7 +173,7 @@ void add_tray_icon(HWND hwnd) {
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY_ICON;
     nid.hIcon = LoadIconW(nullptr, IDI_SHIELD);
-    wcsncpy(nid.szTip, L"Win32Bridge v1.2.0 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
+    wcsncpy(nid.szTip, L"Win32Bridge v1.3.0 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
     Shell_NotifyIconW(NIM_ADD, &nid);
 }
 
@@ -199,6 +200,7 @@ void show_tray_menu(HWND hwnd) {
     AppendMenuW(menu, MF_STRING, IDM_CLOCK,    L"Clock, Stopwatch && Timer");
     AppendMenuW(menu, MF_STRING, IDM_UPDATE,   L"Windows Update (Classic WUA)");
     AppendMenuW(menu, MF_STRING, IDM_DEFENDER, L"Windows Defender (WMI)");
+    AppendMenuW(menu, MF_STRING, IDM_UWP,      L"UWP Rename / Disable / Remove Manager...");
     AppendMenuW(menu, MF_STRING, IDM_HUB,      L"Open Win32Bridge Hub...\tCtrl+Alt+W");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING | (g_intercept_enabled ? MF_CHECKED : 0),
@@ -272,6 +274,7 @@ LRESULT CALLBACK tray_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 case IDM_CLOCK:    dispatch_tray_action(ACT_CLOCK); break;
                 case IDM_UPDATE:   dispatch_tray_action(ACT_UPDATE); break;
                 case IDM_DEFENDER: dispatch_tray_action(ACT_DEFENDER); break;
+                case IDM_UWP:      launch_sibling_exe(L"Win32Bridge.exe", L"--applet uwp"); break;
                 case IDM_HUB:      dispatch_tray_action(ACT_HUB); break;
                 case IDM_HOOK_TOGGLE:
                     g_intercept_enabled = !g_intercept_enabled;

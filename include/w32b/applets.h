@@ -32,6 +32,7 @@ int run_applet_display(HINSTANCE hInst, const std::wstring& uri);
 int run_applet_update(HINSTANCE hInst, const std::wstring& uri);
 int run_applet_privacy(HINSTANCE hInst, const std::wstring& uri);
 int run_applet_bluetooth_apps(HINSTANCE hInst, const std::wstring& uri, int initial_tab);
+int run_applet_uwp_manager(HINSTANCE hInst, const std::wstring& uri);
 
 // Native Shell Flyouts (src/flyouts/)
 int run_flyout_network(HINSTANCE hInst, const std::wstring& uri);

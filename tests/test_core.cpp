@@ -1,6 +1,7 @@
 #include "w32b/config.h"
 #include "w32b/routes.h"
 #include "w32b/uri.h"
+#include "w32b/uwp_manager.h"
 #include "w32b/wifi_xml.h"
 
 #include <cstdio>
@@ -231,6 +232,50 @@ static void test_wifi_xml_profiles() {
     CHECK(w32b::generate_wlan_profile_xml(long_ssid, &err).empty());
 }
 
+static void test_uwp_manager_core() {
+    const auto& cat = w32b::uwp_catalog();
+    CHECK(cat.size() >= 35);
+
+    // Unique component IDs
+    std::unordered_set<std::string> ids;
+    for (const auto& c : cat) {
+        CHECK(ids.insert(c.id).second);
+    }
+
+    // Rename path round-trip & idempotency
+    std::string orig = "C:\\Windows\\SystemApps\\Microsoft.Windows.ShellExperienceHost_cw5n1h2txyewy";
+    std::string dis = w32b::make_disabled_rename_path(orig);
+    CHECK(dis == orig + ".w32b_disabled");
+    CHECK(w32b::make_disabled_rename_path(dis) == dis); // idempotent
+    CHECK(w32b::strip_disabled_rename_suffix(dis) == orig);
+    CHECK(w32b::strip_disabled_rename_suffix(orig).empty());
+
+    // Pattern safety (injection defense)
+    CHECK(w32b::is_safe_appx_pattern("Microsoft.WindowsStore*"));
+    CHECK(w32b::is_safe_appx_pattern("MicrosoftWindows.Client.WebExperience*"));
+    CHECK(!w32b::is_safe_appx_pattern("foo'; Remove-Item C:\\ -Recurse; '"));
+    CHECK(!w32b::is_safe_appx_pattern("bad pattern with spaces"));
+
+    // PowerShell script builder skips unsafe patterns cleanly
+    std::string ps = w32b::build_appx_removal_ps_script({"Microsoft.Copilot*", "evil;calc"});
+    CHECK(ps.find("Microsoft.Copilot*") != std::string::npos);
+    CHECK(ps.find("Remove-AppxProvisionedPackage") != std::string::npos);
+    CHECK(ps.find("evil;calc") == std::string::npos);
+
+    // Undo manifest round-trip
+    std::vector<w32b::UwpUndoRecord> recs = {
+        {"rename", "C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe",
+                   "C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe.w32b_disabled"},
+        {"ifeo",   "Widgets.exe", "1"},
+        {"service","DiagTrack",   "2"}
+    };
+    std::string text = w32b::serialize_uwp_undo_records(recs);
+    auto parsed = w32b::parse_uwp_undo_records(text);
+    CHECK(parsed.size() == 3);
+    CHECK(parsed[0].kind == "rename" && parsed[0].target == recs[0].target);
+    CHECK(parsed[2].kind == "service" && parsed[2].backup_value == "2");
+}
+
 int main() {
     test_uri_parsing();
     test_edge_redirect();
@@ -238,6 +283,7 @@ int main() {
     test_routing_table();
     test_config_ini_and_overrides();
     test_wifi_xml_profiles();
+    test_uwp_manager_core();
 
     if (g_failures == 0) {
         std::cout << "ALL WIN32BRIDGE CORE TESTS PASSED.\n";

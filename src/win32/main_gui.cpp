@@ -22,6 +22,7 @@ int dispatch_applet_by_id(HINSTANCE hInst, const std::string& applet_id, const s
     if (id == "privacy")                        return run_applet_privacy(hInst, uri);
     if (id == "bluetooth")                      return run_applet_bluetooth_apps(hInst, uri, 0);
     if (id == "apps")                           return run_applet_bluetooth_apps(hInst, uri, 1);
+    if (id == "uwp")                            return run_applet_uwp_manager(hInst, uri);
     if (id == "flyout-net")                     return run_flyout_network(hInst, uri);
     if (id == "flyout-controls")                return run_flyout_quickcontrols(hInst, uri);
     if (id == "flyout-project")                 return run_flyout_projection(hInst, uri);
