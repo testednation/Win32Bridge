@@ -100,17 +100,19 @@ jobs:
           name: msvc-bin-x86
           path: stage-installer/x86
 
-      - name: Build Unified Inno Setup Installer (Win64 + Win32)
+      - name: Build Unified & Standalone 32-bit Inno Setup Installers
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $verTag = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '1.1.0' }
+          $verTag = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '1.3.1' }
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress
           }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           & $iscc "/DMyAppVersion=$verTag" "installer\Win32Bridge.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $iscc "/DMyAppVersion=$verTag" "installer\Win32Bridge-win32.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist\*.exe
 

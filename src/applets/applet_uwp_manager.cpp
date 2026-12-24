@@ -106,7 +106,7 @@ bool is_ifeo_disabled(const std::string& exe_name) {
     if (exe_name.empty()) return false;
     HKEY hk = nullptr;
     std::wstring path = std::wstring(kIfeoBase) + utf8_to_wide(exe_name);
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &hk) != ERROR_SUCCESS) return false;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, native_reg_sam(KEY_READ), &hk) != ERROR_SUCCESS) return false;
     wchar_t buf[256] = {};
     DWORD cb = sizeof(buf), type = 0;
     bool has_dbg = (RegQueryValueExW(hk, L"Debugger", nullptr, &type, reinterpret_cast<LPBYTE>(buf), &cb) == ERROR_SUCCESS &&
@@ -196,7 +196,7 @@ void set_ifeo_disable(const std::string& exe_name, std::wstring& log) {
     std::wstring wexe = utf8_to_wide(exe_name);
     std::wstring key = std::wstring(kIfeoBase) + wexe;
     HKEY hk = nullptr;
-    LONG rc = RegCreateKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, nullptr, 0, KEY_WRITE, nullptr, &hk, nullptr);
+    LONG rc = RegCreateKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, nullptr, 0, native_reg_sam(KEY_WRITE), nullptr, &hk, nullptr);
     if (rc != ERROR_SUCCESS) {
         log += L"[ERR] IFEO disable failed for " + wexe + L" (run as Administrator; err " + std::to_wstring(rc) + L")\r\n";
         return;
@@ -211,7 +211,8 @@ void set_ifeo_disable(const std::string& exe_name, std::wstring& log) {
     append_undo_record({"ifeo", exe_name, "1"});
 
     std::string cap;
-    run_hidden_command_capture(L"taskkill.exe /F /IM \"" + wexe + L"\"", cap, 5000);
+    std::wstring tk = resolve_native_system_exe(L"taskkill.exe");
+    run_hidden_command_capture(L"\"" + tk + L"\" /F /IM \"" + wexe + L"\"", cap, 5000);
     log += L"[OK] Disabled via IFEO stub: " + wexe + L"\r\n";
 }
 
@@ -256,16 +257,33 @@ void disable_windows_service(const std::string& svc_name, std::wstring& log) {
 
 void set_uwp_policy_dword(HKEY root, const wchar_t* subkey, const wchar_t* val, DWORD dw) {
     HKEY hk = nullptr;
-    if (RegCreateKeyExW(root, subkey, 0, nullptr, 0, KEY_WRITE, nullptr, &hk, nullptr) == ERROR_SUCCESS) {
+    if (RegCreateKeyExW(root, subkey, 0, nullptr, 0, native_reg_sam(KEY_WRITE), nullptr, &hk, nullptr) == ERROR_SUCCESS) {
         RegSetValueExW(hk, val, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&dw), sizeof(dw));
+        RegCloseKey(hk);
+    }
+}
+
+void delete_uwp_policy_value(HKEY root, const wchar_t* subkey, const wchar_t* val) {
+    HKEY hk = nullptr;
+    if (RegOpenKeyExW(root, subkey, 0, native_reg_sam(KEY_SET_VALUE), &hk) == ERROR_SUCCESS) {
+        RegDeleteValueW(hk, val);
+        RegCloseKey(hk);
+    }
+}
+
+void delete_ifeo_key_native(const std::wstring& exe_w) {
+    HKEY hk = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, kIfeoBase, 0, native_reg_sam(KEY_WRITE | DELETE), &hk) == ERROR_SUCCESS) {
+        RegDeleteTreeW(hk, exe_w.c_str());
         RegCloseKey(hk);
     }
 }
 
 void rename_path_with_acl(const std::wstring& src, const std::wstring& dst, const std::string& exe_to_kill, std::wstring& log) {
     std::string cap;
+    std::wstring tk = resolve_native_system_exe(L"taskkill.exe");
     if (!exe_to_kill.empty()) {
-        run_hidden_command_capture(L"taskkill.exe /F /IM \"" + utf8_to_wide(exe_to_kill) + L"\"", cap, 5000);
+        run_hidden_command_capture(L"\"" + tk + L"\" /F /IM \"" + utf8_to_wide(exe_to_kill) + L"\"", cap, 5000);
     }
     if (MoveFileExW(src.c_str(), dst.c_str(), MOVEFILE_WRITE_THROUGH)) {
         log += L"[OK] Renamed: " + src + L" -> " + dst + L"\r\n";
@@ -273,16 +291,18 @@ void rename_path_with_acl(const std::wstring& src, const std::wstring& dst, cons
     }
     // Take ownership & grant Administrators Full Control on SystemApps folder/file
     bool is_dir = (GetFileAttributesW(src.c_str()) & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    std::wstring takeown_exe = resolve_native_system_exe(L"takeown.exe");
+    std::wstring icacls_exe  = resolve_native_system_exe(L"icacls.exe");
     std::wstring takeown_cmd = is_dir
-        ? (L"takeown.exe /F \"" + src + L"\" /A /R /D Y")
-        : (L"takeown.exe /F \"" + src + L"\" /A");
+        ? (L"\"" + takeown_exe + L"\" /F \"" + src + L"\" /A /R /D Y")
+        : (L"\"" + takeown_exe + L"\" /F \"" + src + L"\" /A");
     std::wstring icacls_cmd = is_dir
-        ? (L"icacls.exe \"" + src + L"\" /grant *S-1-5-32-544:F /T /C /Q")
-        : (L"icacls.exe \"" + src + L"\" /grant *S-1-5-32-544:F /C /Q");
+        ? (L"\"" + icacls_exe + L"\" \"" + src + L"\" /grant *S-1-5-32-544:F /T /C /Q")
+        : (L"\"" + icacls_exe + L"\" \"" + src + L"\" /grant *S-1-5-32-544:F /C /Q");
     run_hidden_command_capture(takeown_cmd, cap, 20000);
     run_hidden_command_capture(icacls_cmd, cap, 20000);
     if (!exe_to_kill.empty()) {
-        run_hidden_command_capture(L"taskkill.exe /F /IM \"" + utf8_to_wide(exe_to_kill) + L"\"", cap, 5000);
+        run_hidden_command_capture(L"\"" + tk + L"\" /F /IM \"" + utf8_to_wide(exe_to_kill) + L"\"", cap, 5000);
     }
 
     if (MoveFileExW(src.c_str(), dst.c_str(), MOVEFILE_WRITE_THROUGH)) {
@@ -367,7 +387,8 @@ DWORD WINAPI uwp_worker_thread(LPVOID param) {
                 ofs.write(script.data(), static_cast<std::streamsize>(script.size()));
             }
             std::string out;
-            std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"" + tmp_ps + L"\"";
+            std::wstring ps_exe = resolve_native_system_exe(L"WindowsPowerShell\\v1.0\\powershell.exe");
+            std::wstring cmd = L"\"" + ps_exe + L"\" -NoProfile -ExecutionPolicy Bypass -File \"" + tmp_ps + L"\"";
             bool ok = run_hidden_command_capture(cmd, out, 300000);
             DeleteFileW(tmp_ps.c_str());
 
@@ -392,10 +413,8 @@ DWORD WINAPI uwp_worker_thread(LPVOID param) {
                     rename_path_with_acl(dis, orig, "", log);
                 }
             } else if (r.kind == "ifeo") {
-                std::wstring key = std::wstring(kIfeoBase) + utf8_to_wide(r.target);
-                if (RegDeleteTreeW(HKEY_LOCAL_MACHINE, key.c_str()) == ERROR_SUCCESS) {
-                    log += L"[OK] Removed IFEO block: " + utf8_to_wide(r.target) + L"\r\n";
-                }
+                delete_ifeo_key_native(utf8_to_wide(r.target));
+                log += L"[OK] Removed IFEO block: " + utf8_to_wide(r.target) + L"\r\n";
             } else if (r.kind == "service") {
                 SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
                 if (scm) {
@@ -417,16 +436,17 @@ DWORD WINAPI uwp_worker_thread(LPVOID param) {
         // Also sweep catalog for any IFEO entries or .w32b_disabled folders
         for (const auto& c : cat) {
             if (c.exe_name[0] != '\0') {
-                std::wstring key = std::wstring(kIfeoBase) + utf8_to_wide(c.exe_name);
+                std::wstring wexe = utf8_to_wide(c.exe_name);
+                std::wstring key = std::wstring(kIfeoBase) + wexe;
                 HKEY hk = nullptr;
-                if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, KEY_READ, &hk) == ERROR_SUCCESS) {
+                if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, native_reg_sam(KEY_READ), &hk) == ERROR_SUCCESS) {
                     wchar_t m[8] = {};
                     DWORD cb = sizeof(m);
                     bool ours = (RegQueryValueExW(hk, L"Win32BridgeManaged", nullptr, nullptr, reinterpret_cast<LPBYTE>(m), &cb) == ERROR_SUCCESS);
                     RegCloseKey(hk);
                     if (ours) {
-                        RegDeleteTreeW(HKEY_LOCAL_MACHINE, key.c_str());
-                        log += L"[OK] Cleared IFEO: " + utf8_to_wide(c.exe_name) + L"\r\n";
+                        delete_ifeo_key_native(wexe);
+                        log += L"[OK] Cleared IFEO: " + wexe + L"\r\n";
                     }
                 }
             }
@@ -438,12 +458,12 @@ DWORD WINAPI uwp_worker_thread(LPVOID param) {
             }
         }
 
-        // Clear policy blocks
-        RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Dsh", L"AllowNewsAndInterests");
-        RegDeleteKeyValueW(HKEY_CURRENT_USER,  L"Software\\Policies\\Microsoft\\Windows\\WindowsCopilot", L"TurnOffWindowsCopilot");
-        RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", L"TurnOffWindowsCopilot");
-        RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", L"DisableWindowsConsumerFeatures");
-        RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\WindowsStore", L"RemoveWindowsStore");
+        // Clear policy blocks (WOW64-safe)
+        delete_uwp_policy_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Dsh", L"AllowNewsAndInterests");
+        delete_uwp_policy_value(HKEY_CURRENT_USER,  L"Software\\Policies\\Microsoft\\Windows\\WindowsCopilot", L"TurnOffWindowsCopilot");
+        delete_uwp_policy_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot", L"TurnOffWindowsCopilot");
+        delete_uwp_policy_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", L"DisableWindowsConsumerFeatures");
+        delete_uwp_policy_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\WindowsStore", L"RemoveWindowsStore");
 
         save_undo_manifest({});
         log += L"All reversible Win32Bridge UWP overrides restored.\r\n";

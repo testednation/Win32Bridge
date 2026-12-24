@@ -158,15 +158,15 @@ void remove_selected_bt(BtAppsState* st) {
     reload_bluetooth(st);
 }
 
-void scan_uninstall_hive(HKEY root, const wchar_t* path, std::vector<InstalledApp>& out) {
+void scan_uninstall_hive(HKEY root, const wchar_t* path, REGSAM sam, std::vector<InstalledApp>& out) {
     HKEY hk = nullptr;
-    if (RegOpenKeyExW(root, path, 0, KEY_READ, &hk) != ERROR_SUCCESS) return;
+    if (RegOpenKeyExW(root, path, 0, sam, &hk) != ERROR_SUCCESS) return;
     wchar_t sub[256];
     for (DWORD i = 0; ; ++i) {
         DWORD sz = 256;
         if (RegEnumKeyExW(hk, i, sub, &sz, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
         HKEY sk = nullptr;
-        if (RegOpenKeyExW(hk, sub, 0, KEY_READ, &sk) == ERROR_SUCCESS) {
+        if (RegOpenKeyExW(hk, sub, 0, sam, &sk) == ERROR_SUCCESS) {
             std::wstring name = read_sz(sk, L"DisplayName");
             std::wstring uninst = read_sz(sk, L"UninstallString");
             if (!name.empty() && !uninst.empty()) {
@@ -199,9 +199,13 @@ void populate_apps(BtAppsState* st, const std::string& filter_low) {
 
 void reload_apps(BtAppsState* st) {
     st->all_apps.clear();
-    scan_uninstall_hive(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", st->all_apps);
-    scan_uninstall_hive(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall", st->all_apps);
-    scan_uninstall_hive(HKEY_CURRENT_USER,  L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", st->all_apps);
+    scan_uninstall_hive(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", native_reg_sam(KEY_READ), st->all_apps);
+    if (is_running_under_wow64()) {
+        scan_uninstall_hive(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", KEY_READ | KEY_WOW64_32KEY, st->all_apps);
+    } else {
+        scan_uninstall_hive(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall", KEY_READ, st->all_apps);
+    }
+    scan_uninstall_hive(HKEY_CURRENT_USER, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", KEY_READ, st->all_apps);
     populate_apps(st, "");
 }
 

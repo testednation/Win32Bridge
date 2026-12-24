@@ -19,6 +19,11 @@ std::wstring get_exe_path();
 std::wstring get_appdata_dir();
 std::string get_config_path_utf8();
 
+// 32-bit / WOW64 helpers so 32-bit builds work seamlessly on both pure 32-bit Windows and 64-bit Windows
+bool is_running_under_wow64();
+REGSAM native_reg_sam(REGSAM access);
+std::wstring resolve_native_system_exe(const std::wstring& rel_system32_path);
+
 // Enable Per-Monitor DPI Awareness dynamically (safe on Win7/8/10/11)
 void init_dpi_and_controls();
 

@@ -34,6 +34,11 @@ struct DefState {
 };
 
 std::wstring find_mpcmdrun() {
+    wchar_t pf64[MAX_PATH] = {};
+    if (GetEnvironmentVariableW(L"ProgramW6432", pf64, MAX_PATH) > 0) {
+        std::wstring p = std::wstring(pf64) + L"\\Windows Defender\\MpCmdRun.exe";
+        if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) return p;
+    }
     wchar_t pf[MAX_PATH] = {};
     if (GetEnvironmentVariableW(L"ProgramFiles", pf, MAX_PATH) > 0) {
         std::wstring p = std::wstring(pf) + L"\\Windows Defender\\MpCmdRun.exe";

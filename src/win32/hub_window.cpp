@@ -214,7 +214,7 @@ void launch_selected_route(HubState* st) {
 
 void show_beginner_guide(HWND hwnd) {
     MessageBoxW(hwnd,
-        L"Welcome to Win32Bridge v1.3.0!\n\n"
+        L"Welcome to Win32Bridge v1.3.1!\n\n"
         L"WHAT DOES THIS DO?\n"
         L"Windows 8, 10, and 11 use special 'ms-*:' links (like ms-settings:display) to open slow modern UWP apps and flyouts. "
         L"Win32Bridge replaces them with fast, classic native Win32 tools.\n\n"
@@ -289,7 +289,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             TabCtrl_InsertItem(st->tab, 2, &ti);
 
             st->status = CreateWindowExW(0, STATUSCLASSNAMEW,
-                L"Win32Bridge v1.3.0 — Tip: Hover over any button to see a beginner explanation.",
+                L"Win32Bridge v1.3.1 — Tip: Hover over any button to see a beginner explanation.",
                 WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                 0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(ID_STATUS), st->hInst, nullptr);
 
@@ -570,7 +570,7 @@ int run_hub_window(HINSTANCE hInst) {
     st.hInst = hInst;
 
     HWND hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"Win32Bridge v1.3.0 — Classic Win32 Control Center",
+        0, wc.lpszClassName, L"Win32Bridge v1.3.1 — Classic Win32 Control Center",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 950, 666,
         nullptr, nullptr, hInst, &st);

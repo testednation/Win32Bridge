@@ -173,7 +173,7 @@ void add_tray_icon(HWND hwnd) {
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY_ICON;
     nid.hIcon = LoadIconW(nullptr, IDI_SHIELD);
-    wcsncpy(nid.szTip, L"Win32Bridge v1.3.0 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
+    wcsncpy(nid.szTip, L"Win32Bridge v1.3.1 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
     Shell_NotifyIconW(NIM_ADD, &nid);
 }
 

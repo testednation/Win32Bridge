@@ -1,8 +1,14 @@
-# Win32Bridge (v1.3.0)
+# Win32Bridge (v1.3.1)
 
 **Win32Bridge** is a zero-dependency C/C++17 native Win32 replacement suite for Windows 8, 8.1, 10, and 11 `ms-*://` URI protocols — replacing `SystemSettings.exe`, `ShellExperienceHost.exe`, WebView2 flyouts, and inbox UWP/Store apps with fast, lightweight native Win32 tools.
 
-![Win32Bridge v1.3.0 Classic Win32 Control Center](docs/screenshot-hub.png)
+![Win32Bridge v1.3.1 Classic Win32 Control Center](docs/screenshot-hub.png)
+
+## What's New in v1.3.1
+
+* **First-Class 32-Bit (`x86` / `i686`) Support & Standalone 32-Bit Installer (`Win32Bridge-v1.3.1-win32-Setup.exe`)**:
+  * Dedicated 32-bit Inno Setup installer (`Win32Bridge-v1.3.1-win32-Setup.exe`) alongside the Unified (`Win32Bridge-v1.3.1-Setup.exe`) installer and 32-bit/64-bit portable ZIPs (MinGW & MSVC).
+  * Full **WOW64 safety** when running 32-bit binaries on 64-bit Windows: native 64-bit IFEO & policy registry keys (`KEY_WOW64_64KEY`), `Sysnative` PowerShell/takeown/icacls routing, 64+32-bit Uninstall hive enumeration, and `%ProgramW6432%` Defender lookup.
 
 ## What's New in v1.3.0
 

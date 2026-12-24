@@ -61,6 +61,41 @@ std::string get_config_path_utf8() {
     return wide_to_utf8(app_ini);
 }
 
+bool is_running_under_wow64() {
+#if defined(_WIN64)
+    return false;
+#else
+    static int cached = -1;
+    if (cached < 0) {
+        BOOL wow = FALSE;
+        HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+        if (k32) {
+            using IsWow64Fn = BOOL(WINAPI*)(HANDLE, PBOOL);
+            auto fn = reinterpret_cast<IsWow64Fn>(GetProcAddress(k32, "IsWow64Process"));
+            if (fn) fn(GetCurrentProcess(), &wow);
+        }
+        cached = wow ? 1 : 0;
+    }
+    return cached == 1;
+#endif
+}
+
+REGSAM native_reg_sam(REGSAM access) {
+    return is_running_under_wow64() ? (access | KEY_WOW64_64KEY) : access;
+}
+
+std::wstring resolve_native_system_exe(const std::wstring& rel_system32_path) {
+    wchar_t win_dir[MAX_PATH] = L"C:\\Windows";
+    GetWindowsDirectoryW(win_dir, MAX_PATH);
+    if (is_running_under_wow64()) {
+        std::wstring sysnative = std::wstring(win_dir) + L"\\Sysnative\\" + rel_system32_path;
+        if (GetFileAttributesW(sysnative.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            return sysnative;
+        }
+    }
+    return std::wstring(win_dir) + L"\\System32\\" + rel_system32_path;
+}
+
 void init_dpi_and_controls() {
     // Dynamically enable Per-Monitor DPI v2 on Win10 1703+, fallback to System DPI on Win7/8
     HMODULE u32 = GetModuleHandleW(L"user32.dll");
