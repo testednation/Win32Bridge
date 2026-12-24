@@ -149,9 +149,15 @@ LRESULT CALLBACK privacy_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
                 14, 360, 440, 22, hwnd, reinterpret_cast<HMENU>(ID_CHK_AD_ID), st->hInst, nullptr);
 
-            CreateWindowExW(0, L"BUTTON", L"Apply Changes",     WS_CHILD | WS_VISIBLE, 14, 390, 130, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_APPLY), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Uncheck All (Deny)",WS_CHILD | WS_VISIBLE, 154, 390, 145, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_DENY_ALL), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Reload",            WS_CHILD | WS_VISIBLE, 309, 390, 95, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_REFRESH), st->hInst, nullptr);
+            HWND b_app = CreateWindowExW(0, L"BUTTON", L"Apply Changes",     WS_CHILD | WS_VISIBLE, 14, 390, 130, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_APPLY), st->hInst, nullptr);
+            HWND b_dny = CreateWindowExW(0, L"BUTTON", L"Uncheck All (Deny)",WS_CHILD | WS_VISIBLE, 154, 390, 145, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_DENY_ALL), st->hInst, nullptr);
+            HWND b_rel = CreateWindowExW(0, L"BUTTON", L"Reload",            WS_CHILD | WS_VISIBLE, 309, 390, 95, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_REFRESH), st->hInst, nullptr);
+
+            HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, st->chk_ad, L"When unchecked, stops Windows from sharing a unique Advertising ID with apps for targeted ads.");
+            add_tooltip(tip, hwnd, b_app,      L"Save all checked (Allow) and unchecked (Deny) privacy choices directly to the Windows Registry.");
+            add_tooltip(tip, hwnd, b_dny,      L"Unchecks every permission for maximum privacy (click Apply Changes to save).");
+            add_tooltip(tip, hwnd, b_rel,      L"Discard unsaved edits and re-read current Windows privacy settings.");
 
             st->lbl_status = CreateWindowExW(0, L"STATIC", L"Ready.",
                 WS_CHILD | WS_VISIBLE, 418, 395, 230, 20, hwnd, reinterpret_cast<HMENU>(ID_LBL_STATUS), st->hInst, nullptr);

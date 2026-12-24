@@ -156,11 +156,18 @@ LRESULT CALLBACK def_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | WS_VSCROLL,
                 14, 34, 650, 125, hwnd, reinterpret_cast<HMENU>(ID_DEF_STATUS_BOX), st->hInst, nullptr);
 
-            CreateWindowExW(0, L"BUTTON", L"Refresh WMI",      WS_CHILD | WS_VISIBLE, 14, 168, 105, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_REFRESH), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Quick Scan",       WS_CHILD | WS_VISIBLE, 127, 168, 105, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_QUICK), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Full Scan",        WS_CHILD | WS_VISIBLE, 240, 168, 100, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_FULL), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Update Signatures",WS_CHILD | WS_VISIBLE, 348, 168, 140, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_SIG), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Firewall (wf.msc)",WS_CHILD | WS_VISIBLE, 496, 168, 168, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_FW), st->hInst, nullptr);
+            HWND b_ref = CreateWindowExW(0, L"BUTTON", L"Refresh WMI",      WS_CHILD | WS_VISIBLE, 14, 168, 105, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_REFRESH), st->hInst, nullptr);
+            HWND b_qk  = CreateWindowExW(0, L"BUTTON", L"Quick Scan",       WS_CHILD | WS_VISIBLE, 127, 168, 105, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_QUICK), st->hInst, nullptr);
+            HWND b_fl  = CreateWindowExW(0, L"BUTTON", L"Full Scan",        WS_CHILD | WS_VISIBLE, 240, 168, 100, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_FULL), st->hInst, nullptr);
+            HWND b_sg  = CreateWindowExW(0, L"BUTTON", L"Update Signatures",WS_CHILD | WS_VISIBLE, 348, 168, 140, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_SIG), st->hInst, nullptr);
+            HWND b_fw  = CreateWindowExW(0, L"BUTTON", L"Firewall (wf.msc)",WS_CHILD | WS_VISIBLE, 496, 168, 168, 28, hwnd, reinterpret_cast<HMENU>(ID_DEF_FW), st->hInst, nullptr);
+
+            HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, b_ref, L"Re-query Windows Defender status via WMI.");
+            add_tooltip(tip, hwnd, b_qk,  L"Run a fast malware scan of common system folders using MpCmdRun.exe.");
+            add_tooltip(tip, hwnd, b_fl,  L"Scan all drives thoroughly for malware (may take several minutes).");
+            add_tooltip(tip, hwnd, b_sg,  L"Download the latest Windows Defender virus definitions.");
+            add_tooltip(tip, hwnd, b_fw,  L"Open Windows Defender Firewall with Advanced Security (wf.msc).");
 
             CreateWindowExW(0, L"STATIC", L"MpCmdRun Output:",
                 WS_CHILD | WS_VISIBLE, 14, 206, 200, 20, hwnd, nullptr, st->hInst, nullptr);

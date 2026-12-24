@@ -77,11 +77,18 @@ LRESULT CALLBACK store_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 194, 11, 290, 24,
                 hwnd, reinterpret_cast<HMENU>(ID_ST_QUERY), st->hInst, nullptr);
 
-            CreateWindowExW(0, L"BUTTON", L"Search",          WS_CHILD | WS_VISIBLE, 494, 10, 88, 26, hwnd, reinterpret_cast<HMENU>(ID_ST_SEARCH), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Install ID",      WS_CHILD | WS_VISIBLE, 590, 10, 95, 26, hwnd, reinterpret_cast<HMENU>(ID_ST_INSTALL), st->hInst, nullptr);
+            HWND b_sr = CreateWindowExW(0, L"BUTTON", L"Search",          WS_CHILD | WS_VISIBLE, 494, 10, 88, 26, hwnd, reinterpret_cast<HMENU>(ID_ST_SEARCH), st->hInst, nullptr);
+            HWND b_in = CreateWindowExW(0, L"BUTTON", L"Install ID",      WS_CHILD | WS_VISIBLE, 590, 10, 95, 26, hwnd, reinterpret_cast<HMENU>(ID_ST_INSTALL), st->hInst, nullptr);
 
-            CreateWindowExW(0, L"BUTTON", L"List Installed",  WS_CHILD | WS_VISIBLE, 14, 44, 125, 26, hwnd, reinterpret_cast<HMENU>(ID_ST_LIST), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Upgrade All Packages", WS_CHILD | WS_VISIBLE, 149, 44, 165, 26, hwnd, reinterpret_cast<HMENU>(ID_ST_UPGRADE), st->hInst, nullptr);
+            HWND b_ls = CreateWindowExW(0, L"BUTTON", L"List Installed",  WS_CHILD | WS_VISIBLE, 14, 44, 125, 26, hwnd, reinterpret_cast<HMENU>(ID_ST_LIST), st->hInst, nullptr);
+            HWND b_up = CreateWindowExW(0, L"BUTTON", L"Upgrade All Packages", WS_CHILD | WS_VISIBLE, 149, 44, 165, 26, hwnd, reinterpret_cast<HMENU>(ID_ST_UPGRADE), st->hInst, nullptr);
+
+            HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, st->edit_query, L"Type an app name (like Firefox, 7zip, VLC) or exact winget ID (like 7zip.7zip).");
+            add_tooltip(tip, hwnd, b_sr, L"Search the winget software repository without needing the Microsoft Store.");
+            add_tooltip(tip, hwnd, b_in, L"Download and silently install the package name or ID typed on the left.");
+            add_tooltip(tip, hwnd, b_ls, L"List all applications currently installed on this PC via winget.");
+            add_tooltip(tip, hwnd, b_up, L"Update every installed winget-managed application to its latest version.");
 
             st->edit_out = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT",
                 L"Zero-UWP Win32 Package Store (powered by winget).\r\n"

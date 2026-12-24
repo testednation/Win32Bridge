@@ -59,6 +59,10 @@ bool run_hidden_command_capture(const std::wstring& cmdline, std::string& out_te
 void lv_add_column(HWND lv, int idx, const wchar_t* title, int width);
 int lv_add_row(HWND lv, const std::vector<std::wstring>& cols, LPARAM lparam = 0);
 
+// Native Win32 beginner-friendly multi-line tooltip helpers (TOOLTIPS_CLASSW)
+HWND create_tooltip(HINSTANCE hInst, HWND parent);
+void add_tooltip(HWND tip, HWND parent, HWND ctrl, const wchar_t* text);
+
 // Standard Win32 message loop for a standalone applet window
 int run_window_loop(HWND hwnd);
 

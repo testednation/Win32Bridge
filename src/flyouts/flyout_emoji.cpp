@@ -146,7 +146,7 @@ LRESULT CALLBACK emoji_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st = reinterpret_cast<EmojiState*>(cs->lpCreateParams);
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
-            HWND title = CreateWindowExW(0, L"STATIC", L"Emoji & Unicode Picker (Enter/DblClick)",
+            HWND title = CreateWindowExW(0, L"STATIC", L"Emoji && Unicode Picker (Enter/DblClick)",
                 WS_CHILD | WS_VISIBLE, 10, 8, 255, 20, hwnd, nullptr, st->hInst, nullptr);
             CreateWindowExW(0, L"BUTTON", L"X", WS_CHILD | WS_VISIBLE,
                 274, 5, 24, 22, hwnd, reinterpret_cast<HMENU>(ID_EM_CLOSE), st->hInst, nullptr);

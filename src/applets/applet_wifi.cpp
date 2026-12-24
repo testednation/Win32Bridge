@@ -91,7 +91,7 @@ LRESULT CALLBACK wifi_dlg_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 190, 200, 175, 22,
                 hwnd, reinterpret_cast<HMENU>(ID_WD_HIDDEN), st->hInst, nullptr);
 
-            CreateWindowExW(0, L"BUTTON", L"Save & Connect", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
+            CreateWindowExW(0, L"BUTTON", L"Save && Connect", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON,
                 148, 234, 114, 28, hwnd, reinterpret_cast<HMENU>(ID_WD_OK), st->hInst, nullptr);
             CreateWindowExW(0, L"BUTTON", L"Cancel", WS_CHILD | WS_VISIBLE,
                 270, 234, 80, 28, hwnd, reinterpret_cast<HMENU>(ID_WD_CANCEL), st->hInst, nullptr);
@@ -477,18 +477,28 @@ LRESULT CALLBACK wifi_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             lv_add_column(st->lv_wifi, 3, L"Status", 165);
 
             // Row 1 buttons: Wi-Fi actions
-            CreateWindowExW(0, L"BUTTON", L"Scan / Refresh",   WS_CHILD | WS_VISIBLE, 14, 236, 110, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_SCAN), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Connect...",       WS_CHILD | WS_VISIBLE, 130, 236, 95, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_CONNECT), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Disconnect",       WS_CHILD | WS_VISIBLE, 231, 236, 95, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_DISCONNECT), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"New / Hidden SSID...", WS_CHILD | WS_VISIBLE, 332, 236, 142, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_NEW_PROFILE), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Forget Profile",   WS_CHILD | WS_VISIBLE, 480, 236, 110, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_FORGET), st->hInst, nullptr);
+            HWND b_scan = CreateWindowExW(0, L"BUTTON", L"Scan / Refresh",   WS_CHILD | WS_VISIBLE, 14, 236, 110, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_SCAN), st->hInst, nullptr);
+            HWND b_conn = CreateWindowExW(0, L"BUTTON", L"Connect...",       WS_CHILD | WS_VISIBLE, 130, 236, 95, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_CONNECT), st->hInst, nullptr);
+            HWND b_disc = CreateWindowExW(0, L"BUTTON", L"Disconnect",       WS_CHILD | WS_VISIBLE, 231, 236, 95, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_DISCONNECT), st->hInst, nullptr);
+            HWND b_new  = CreateWindowExW(0, L"BUTTON", L"New / Hidden SSID...", WS_CHILD | WS_VISIBLE, 332, 236, 142, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_NEW_PROFILE), st->hInst, nullptr);
+            HWND b_fgt  = CreateWindowExW(0, L"BUTTON", L"Forget Profile",   WS_CHILD | WS_VISIBLE, 480, 236, 110, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_FORGET), st->hInst, nullptr);
 
             // Row 2 buttons: Classic CPL shortcuts
-            CreateWindowExW(0, L"BUTTON", L"Network Adapters (ncpa.cpl)", WS_CHILD | WS_VISIBLE, 14, 269, 190, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_NCPA), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Internet Proxy (inetcpl.cpl)", WS_CHILD | WS_VISIBLE, 212, 269, 190, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_PROXY), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"VPN / Dial-up (rasphone)", WS_CHILD | WS_VISIBLE, 410, 269, 180, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_VPN), st->hInst, nullptr);
+            HWND b_ncpa  = CreateWindowExW(0, L"BUTTON", L"Network Adapters (ncpa.cpl)", WS_CHILD | WS_VISIBLE, 14, 269, 190, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_NCPA), st->hInst, nullptr);
+            HWND b_proxy = CreateWindowExW(0, L"BUTTON", L"Internet Proxy (inetcpl.cpl)", WS_CHILD | WS_VISIBLE, 212, 269, 190, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_PROXY), st->hInst, nullptr);
+            HWND b_vpn   = CreateWindowExW(0, L"BUTTON", L"VPN / Dial-up (rasphone)", WS_CHILD | WS_VISIBLE, 410, 269, 180, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_VPN), st->hInst, nullptr);
 
-            CreateWindowExW(0, L"STATIC", L"Network Interfaces & IPv4 Addresses (IPHLPAPI):",
+            HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, b_scan,  L"Re-scan nearby Wi-Fi networks and refresh your IPv4 adapter addresses.");
+            add_tooltip(tip, hwnd, b_conn,  L"Connect to the selected Wi-Fi network. If not saved yet, prompts for WPA2/WPA3 password.");
+            add_tooltip(tip, hwnd, b_disc,  L"Disconnect from the active Wi-Fi network on this adapter.");
+            add_tooltip(tip, hwnd, b_new,   L"Manually enter a Wi-Fi name (SSID), security mode (Open/WPA2/WPA3), and password — works for hidden networks too.");
+            add_tooltip(tip, hwnd, b_fgt,   L"Delete the saved Windows Wi-Fi profile and password for the selected network.");
+            add_tooltip(tip, hwnd, b_ncpa,  L"Open classic Network Connections (ncpa.cpl) to edit static IP/DNS or enable/disable adapters.");
+            add_tooltip(tip, hwnd, b_proxy, L"Open classic Internet Properties -> Connections tab to configure proxy servers.");
+            add_tooltip(tip, hwnd, b_vpn,   L"Open the classic Windows VPN & Dial-up Phonebook (rasphone.exe).");
+
+            CreateWindowExW(0, L"STATIC", L"Network Interfaces && IPv4 Addresses (IPHLPAPI):",
                             WS_CHILD | WS_VISIBLE, 14, 304, 420, 20, hwnd, nullptr, st->hInst, nullptr);
             st->lv_adapters = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL,

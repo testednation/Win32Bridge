@@ -172,7 +172,7 @@ void add_tray_icon(HWND hwnd) {
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY_ICON;
     nid.hIcon = LoadIconW(nullptr, IDI_SHIELD);
-    wcsncpy(nid.szTip, L"Win32Bridge v1.1.0 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
+    wcsncpy(nid.szTip, L"Win32Bridge v1.2.0 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
     Shell_NotifyIconW(NIM_ADD, &nid);
 }
 
@@ -190,13 +190,13 @@ void show_tray_menu(HWND hwnd) {
 
     AppendMenuW(menu, MF_STRING, IDM_CONTROLS, L"Quick Controls Flyout\tCtrl+Alt+A");
     AppendMenuW(menu, MF_STRING, IDM_NETWORK,  L"Available Networks Flyout\tCtrl+Alt+N");
-    AppendMenuW(menu, MF_STRING, IDM_SOUND,    L"Sound & Per-App Mixer (WASAPI)");
-    AppendMenuW(menu, MF_STRING, IDM_DISPLAY,  L"Display & Night Light");
+    AppendMenuW(menu, MF_STRING, IDM_SOUND,    L"Sound && Per-App Mixer (WASAPI)");
+    AppendMenuW(menu, MF_STRING, IDM_DISPLAY,  L"Display && Night Light");
     AppendMenuW(menu, MF_STRING, IDM_PROJECT,  L"Display Projection\tCtrl+Alt+P");
     AppendMenuW(menu, MF_STRING, IDM_CLIP,     L"Screen Clipper\tCtrl+Alt+S");
-    AppendMenuW(menu, MF_STRING, IDM_EMOJI,    L"Emoji & Symbol Picker\tCtrl+Alt+E");
+    AppendMenuW(menu, MF_STRING, IDM_EMOJI,    L"Emoji && Symbol Picker\tCtrl+Alt+E");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, IDM_CLOCK,    L"Clock, Stopwatch & Timer");
+    AppendMenuW(menu, MF_STRING, IDM_CLOCK,    L"Clock, Stopwatch && Timer");
     AppendMenuW(menu, MF_STRING, IDM_UPDATE,   L"Windows Update (Classic WUA)");
     AppendMenuW(menu, MF_STRING, IDM_DEFENDER, L"Windows Defender (WMI)");
     AppendMenuW(menu, MF_STRING, IDM_HUB,      L"Open Win32Bridge Hub...\tCtrl+Alt+W");

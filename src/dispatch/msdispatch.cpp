@@ -98,7 +98,7 @@ int dispatch_uri(const std::wstring& raw_wuri, const w32b::UserConfig& cfg) {
 }
 
 void print_help() {
-    printf("Win32Bridge Protocol Dispatcher (msdispatch.exe v1.1.0)\n"
+    printf("Win32Bridge Protocol Dispatcher (msdispatch.exe v1.2.0)\n"
            "Usage:\n"
            "  msdispatch.exe <ms-uri>             Dispatch a Windows ms-* URI\n"
            "  msdispatch.exe --install            Install HKCU protocol overrides (with backup)\n"

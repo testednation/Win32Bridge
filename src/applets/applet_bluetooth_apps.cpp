@@ -255,8 +255,8 @@ LRESULT CALLBACK bt_apps_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 hwnd, reinterpret_cast<HMENU>(ID_TAB_BA), st->hInst, nullptr);
             TCITEMW ti = {};
             ti.mask = TCIF_TEXT;
-            ti.pszText = const_cast<wchar_t*>(L"Bluetooth & Devices"); TabCtrl_InsertItem(st->tab, 0, &ti);
-            ti.pszText = const_cast<wchar_t*>(L"Installed Apps & Uninstaller"); TabCtrl_InsertItem(st->tab, 1, &ti);
+            ti.pszText = const_cast<wchar_t*>(L"Bluetooth && Devices"); TabCtrl_InsertItem(st->tab, 0, &ti);
+            ti.pszText = const_cast<wchar_t*>(L"Installed Apps && Uninstaller"); TabCtrl_InsertItem(st->tab, 1, &ti);
             ti.pszText = const_cast<wchar_t*>(L"Startup Programs (Run Keys)"); TabCtrl_InsertItem(st->tab, 2, &ti);
 
             // Tab 0: Bluetooth

@@ -228,9 +228,18 @@ LRESULT CALLBACK sound_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->app_mute = CreateWindowExW(0, L"BUTTON", L"Mute App", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
                 492, 342, 110, 24, hwnd, reinterpret_cast<HMENU>(ID_APP_MUTE), st->hInst, nullptr);
 
-            CreateWindowExW(0, L"BUTTON", L"Refresh Sessions",       WS_CHILD | WS_VISIBLE, 14, 386, 130, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_REFRESH), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Sound Devices (mmsys.cpl)", WS_CHILD | WS_VISIBLE, 156, 386, 185, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_MMSYS), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Classic SndVol",         WS_CHILD | WS_VISIBLE, 353, 386, 125, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_SNDVOL), st->hInst, nullptr);
+            HWND b_ref = CreateWindowExW(0, L"BUTTON", L"Refresh Sessions",       WS_CHILD | WS_VISIBLE, 14, 386, 130, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_REFRESH), st->hInst, nullptr);
+            HWND b_mm  = CreateWindowExW(0, L"BUTTON", L"Sound Devices (mmsys.cpl)", WS_CHILD | WS_VISIBLE, 156, 386, 185, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_MMSYS), st->hInst, nullptr);
+            HWND b_sv  = CreateWindowExW(0, L"BUTTON", L"Classic SndVol",         WS_CHILD | WS_VISIBLE, 353, 386, 125, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_SNDVOL), st->hInst, nullptr);
+
+            HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, st->master_slider, L"Drag to adjust the master speaker/headphone volume for your default output device.");
+            add_tooltip(tip, hwnd, st->master_mute,   L"Mute or unmute all system audio.");
+            add_tooltip(tip, hwnd, st->app_slider,    L"Click any app in the list above, then drag this slider to change only that app's volume.");
+            add_tooltip(tip, hwnd, st->app_mute,      L"Mute or unmute just the selected application.");
+            add_tooltip(tip, hwnd, b_ref, L"Reload active audio-playing applications.");
+            add_tooltip(tip, hwnd, b_mm,  L"Open classic Sound Control Panel (mmsys.cpl) to switch default playback/recording devices.");
+            add_tooltip(tip, hwnd, b_sv,  L"Open the classic Windows Volume Mixer (sndvol.exe).");
 
             apply_font_to_children(hwnd, get_ui_font());
             SendMessageW(st->lbl_device, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);

@@ -1,15 +1,24 @@
-# Win32Bridge (v1.1.0)
+# Win32Bridge (v1.2.0)
 
 **Win32Bridge** is a zero-dependency C/C++17 native Win32 replacement suite for Windows 8, 8.1, 10, and 11 `ms-*://` URI protocols — replacing `SystemSettings.exe`, `ShellExperienceHost.exe`, WebView2 flyouts, and inbox UWP/Store apps with fast, lightweight native Win32 tools.
 
+![Win32Bridge v1.2.0 Classic Win32 Control Center](docs/screenshot-hub.png)
+
 ## Highlights
 
+* **Beginner-Friendly Classic Win32 GUI & Tooltips**: Categorized Launchpad (`System & Settings`, `Quick Popups`, `Classic Built-in Apps`), one-click **Quick Enable**, built-in **Beginner Guide**, and plain-English native Win32 balloon tooltips (`TOOLTIPS_CLASSW`) across every applet, flyout, and inbox app.
 * **Zero external runtime dependencies**: Statically linked Win32 C++17 binaries importing **only** stock Windows system DLLs (no UWP, no WinUI/XAML, no WebView2, no .NET, no MinGW/VC++ redistributables).
-* **Unified Installer & Portable Archives**: Shipped as a single Unified Inno Setup Installer (`Win32Bridge-v1.1.0-Setup.exe`, auto-selecting x64/x86) plus portable Win64/Win32 ZIP builds (both MSVC and MinGW-w64).
+* **Unified Installer & Portable Archives**: Shipped as a single Unified Inno Setup Installer (`Win32Bridge-v1.2.0-Setup.exe`, auto-selecting x64/x86) plus portable Win64/Win32 ZIP builds (both MSVC and MinGW-w64).
 * **Two-binary architecture**:
   * `msdispatch.exe` — Ultra-lightweight protocol router & CLI, dispatching `ms-*` URIs directly to classic Control Panel CPLs/MSCs, your default Win32 browser, silent security/bloat stubs, or `Win32Bridge.exe` applets.
   * `Win32Bridge.exe` — Classic Win32 Control Center hub, **Taskbar Tray Companion (`--tray`)**, and **16 native Win32 applets, Shell Flyouts, and Inbox App replacements**.
 * **Safe reversible Registry Manager**: Installs per-user (`HKCU\Software\Classes\<scheme>`) overrides (including clearing `DelegateExecute` for `ms-settings:`), automatically saves pre-install snapshots to `%APPDATA%\Win32Bridge\backups\`, exports offline `.reg` files, and restores Windows defaults in one click (and automatically on uninstall).
+
+## What's New in v1.2.0
+
+* **Redesigned Beginner-Friendly Control Center GUI**: Welcome/Quick-Start header bar (`Quick Enable`, `Start Tray Companion`, `Beginner Guide (?)`), symmetrically grouped categories, and new `Power & Battery` quick tile.
+* **Native Win32 Multi-Line Balloon Tooltips Everywhere**: Hover any button, slider, checkbox, or input across the Hub, Wi-Fi, Sound, Display, Windows Update, Privacy, Quick Controls, Defender, and Package Store UIs for instant plain-English guidance.
+* **Fixed Win32 Ampersand Escaping (`&&`)**: Verified via automated Wine64 + Xvfb GUI rendering so every button, tab, groupbox, and tray menu displays literal `&` cleanly.
 
 ## What's New in v1.1.0
 

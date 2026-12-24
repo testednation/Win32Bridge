@@ -145,13 +145,13 @@ LRESULT CALLBACK qc_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 326, 6, 26, 22, hwnd, reinterpret_cast<HMENU>(ID_QC_CLOSE), st->hInst, nullptr);
 
             // Quick toggle grid (3x2)
-            CreateWindowExW(0, L"BUTTON", L"Wi-Fi Networks", WS_CHILD | WS_VISIBLE, 12, 38, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_WIFI), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Project Screen", WS_CHILD | WS_VISIBLE, 128, 38, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_PROJECT), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Screen Clip",    WS_CHILD | WS_VISIBLE, 244, 38, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_CLIP), st->hInst, nullptr);
+            HWND q1 = CreateWindowExW(0, L"BUTTON", L"Wi-Fi Networks", WS_CHILD | WS_VISIBLE, 12, 38, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_WIFI), st->hInst, nullptr);
+            HWND q2 = CreateWindowExW(0, L"BUTTON", L"Project Screen", WS_CHILD | WS_VISIBLE, 128, 38, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_PROJECT), st->hInst, nullptr);
+            HWND q3 = CreateWindowExW(0, L"BUTTON", L"Screen Clip",    WS_CHILD | WS_VISIBLE, 244, 38, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_CLIP), st->hInst, nullptr);
 
-            CreateWindowExW(0, L"BUTTON", L"Sound Mixer",    WS_CHILD | WS_VISIBLE, 12, 88, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_SOUND), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Sleep PC",       WS_CHILD | WS_VISIBLE, 128, 88, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_SLEEP), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Control Panel",  WS_CHILD | WS_VISIBLE, 244, 88, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_CPL), st->hInst, nullptr);
+            HWND q4 = CreateWindowExW(0, L"BUTTON", L"Sound Mixer",    WS_CHILD | WS_VISIBLE, 12, 88, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_SOUND), st->hInst, nullptr);
+            HWND q5 = CreateWindowExW(0, L"BUTTON", L"Sleep PC",       WS_CHILD | WS_VISIBLE, 128, 88, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_SLEEP), st->hInst, nullptr);
+            HWND q6 = CreateWindowExW(0, L"BUTTON", L"Control Panel",  WS_CHILD | WS_VISIBLE, 244, 88, 108, 42, hwnd, reinterpret_cast<HMENU>(ID_QC_CPL), st->hInst, nullptr);
 
             // Volume slider
             CreateWindowExW(0, L"STATIC", L"Volume:", WS_CHILD | WS_VISIBLE, 12, 146, 65, 20, hwnd, nullptr, st->hInst, nullptr);
@@ -171,6 +171,17 @@ LRESULT CALLBACK qc_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->chk_night = CreateWindowExW(0, L"BUTTON", L"Night Light (Warm Color Gamma)",
                 WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 12, 218, 260, 22,
                 hwnd, reinterpret_cast<HMENU>(ID_QC_NIGHT), st->hInst, nullptr);
+
+            HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, q1, L"Open Available Wi-Fi Networks popup.");
+            add_tooltip(tip, hwnd, q2, L"Switch between single monitor, Duplicate, or Extend mode.");
+            add_tooltip(tip, hwnd, q3, L"Capture a region of your screen to the clipboard.");
+            add_tooltip(tip, hwnd, q4, L"Open the Per-App Volume Mixer (WASAPI).");
+            add_tooltip(tip, hwnd, q5, L"Put this computer to sleep immediately.");
+            add_tooltip(tip, hwnd, q6, L"Open the classic Windows Control Panel.");
+            add_tooltip(tip, hwnd, st->vol_slider,    L"Drag to change master system volume.");
+            add_tooltip(tip, hwnd, st->bright_slider, L"Adjust monitor brightness (DDC/CI hardware or software gamma fallback).");
+            add_tooltip(tip, hwnd, st->chk_night,     L"Toggle warm color tint to reduce eye strain at night.");
 
             apply_font_to_children(hwnd, get_ui_font());
             SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);

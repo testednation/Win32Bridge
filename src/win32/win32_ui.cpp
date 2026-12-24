@@ -349,6 +349,36 @@ int lv_add_row(HWND lv, const std::vector<std::wstring>& cols, LPARAM lparam) {
     return idx;
 }
 
+HWND create_tooltip(HINSTANCE hInst, HWND parent) {
+    HWND tip = CreateWindowExW(
+        WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr,
+        WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX | TTS_BALLOON,
+        CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
+        parent, nullptr, hInst, nullptr);
+    if (tip) {
+        SetWindowPos(tip, HWND_TOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        // Wrap multi-line beginner explanations cleanly at 340px
+        SendMessageW(tip, TTM_SETMAXTIPWIDTH, 0, 340);
+        // Fast appearance (250ms), long read duration (18s)
+        SendMessageW(tip, TTM_SETDELAYTIME, TTDT_INITIAL, MAKELPARAM(250, 0));
+        SendMessageW(tip, TTM_SETDELAYTIME, TTDT_AUTOPOP, MAKELPARAM(18000, 0));
+        SendMessageW(tip, TTM_SETDELAYTIME, TTDT_RESHOW,  MAKELPARAM(120, 0));
+    }
+    return tip;
+}
+
+void add_tooltip(HWND tip, HWND parent, HWND ctrl, const wchar_t* text) {
+    if (!tip || !ctrl || !text || !text[0]) return;
+    TOOLINFOW ti = {};
+    ti.cbSize = sizeof(ti);
+    ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+    ti.hwnd = parent;
+    ti.uId = reinterpret_cast<UINT_PTR>(ctrl);
+    ti.lpszText = const_cast<wchar_t*>(text);
+    SendMessageW(tip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&ti));
+}
+
 int run_window_loop(HWND hwnd) {
     if (!hwnd) return 1;
     ShowWindow(hwnd, SW_SHOW);

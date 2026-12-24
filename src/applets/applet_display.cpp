@@ -162,11 +162,11 @@ LRESULT CALLBACK display_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             lv_add_column(st->lv_monitors, 3, L"Refresh", 85);
             lv_add_column(st->lv_monitors, 4, L"Role", 90);
 
-            CreateWindowExW(0, L"STATIC", L"Resolution & Refresh Rate:", WS_CHILD | WS_VISIBLE, 14, 196, 160, 22, hwnd, nullptr, st->hInst, nullptr);
+            CreateWindowExW(0, L"STATIC", L"Resolution && Refresh Rate:", WS_CHILD | WS_VISIBLE, 14, 196, 160, 22, hwnd, nullptr, st->hInst, nullptr);
             st->cb_modes = CreateWindowExW(0, WC_COMBOBOXW, L"",
                 WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
                 180, 192, 310, 220, hwnd, reinterpret_cast<HMENU>(ID_CB_MODES), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Apply Mode", WS_CHILD | WS_VISIBLE,
+            HWND b_app = CreateWindowExW(0, L"BUTTON", L"Apply Mode", WS_CHILD | WS_VISIBLE,
                 502, 191, 162, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_APPLY_MODE), st->hInst, nullptr);
 
             CreateWindowExW(0, L"STATIC", L"Night Light / Color Warmth (GDI Gamma Ramp):",
@@ -179,13 +179,21 @@ LRESULT CALLBACK display_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
             st->lbl_warmth = CreateWindowExW(0, L"STATIC", L"0% (6500K Neutral)",
                 WS_CHILD | WS_VISIBLE, 444, 268, 130, 22, hwnd, reinterpret_cast<HMENU>(ID_LBL_WARMTH), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Reset", WS_CHILD | WS_VISIBLE,
+            HWND b_rst = CreateWindowExW(0, L"BUTTON", L"Reset", WS_CHILD | WS_VISIBLE,
                 582, 264, 82, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_RESET_GAMMA), st->hInst, nullptr);
 
-            CreateWindowExW(0, L"BUTTON", L"Multi-Monitor Projection...", WS_CHILD | WS_VISIBLE,
+            HWND b_prj = CreateWindowExW(0, L"BUTTON", L"Multi-Monitor Projection...", WS_CHILD | WS_VISIBLE,
                 14, 312, 195, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_PROJECT), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Classic Color / Screensaver (desk.cpl)", WS_CHILD | WS_VISIBLE,
+            HWND b_dsk = CreateWindowExW(0, L"BUTTON", L"Classic Color / Screensaver (desk.cpl)", WS_CHILD | WS_VISIBLE,
                 220, 312, 250, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_DESKCPL), st->hInst, nullptr);
+
+            HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, st->cb_modes,      L"Choose a supported screen resolution and refresh rate (Hz) for the selected monitor.");
+            add_tooltip(tip, hwnd, b_app,             L"Apply the selected resolution and refresh rate immediately.");
+            add_tooltip(tip, hwnd, st->slider_warmth, L"Drag right to reduce harsh blue light at night (warmer orange tint). Drag to 0% for neutral colors.");
+            add_tooltip(tip, hwnd, b_rst,             L"Restore neutral 6500K display colors immediately.");
+            add_tooltip(tip, hwnd, b_prj,             L"Switch between PC screen only, Duplicate, Extend, or Second screen only.");
+            add_tooltip(tip, hwnd, b_dsk,             L"Open classic Screen Saver & Display settings (desk.cpl).");
 
             st->lbl_status = CreateWindowExW(0, L"STATIC", L"Select a monitor above to inspect or change display modes.",
                 WS_CHILD | WS_VISIBLE, 14, 354, 650, 20, hwnd, reinterpret_cast<HMENU>(ID_LBL_STATUS), st->hInst, nullptr);

@@ -272,17 +272,23 @@ LRESULT CALLBACK wu_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
             CreateWindowExW(0, L"STATIC",
-                L"Classic Windows Update Client (Native WUA COM API — Manual Check, History & Install):",
+                L"Classic Windows Update Client (Native WUA COM API — Manual Check, History && Install):",
                 WS_CHILD | WS_VISIBLE, 14, 12, 680, 20, hwnd, nullptr, st->hInst, nullptr);
 
             st->btn_search = CreateWindowExW(0, L"BUTTON", L"Check for Updates", WS_CHILD | WS_VISIBLE,
                 14, 38, 150, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_SEARCH), st->hInst, nullptr);
-            st->btn_install = CreateWindowExW(0, L"BUTTON", L"Download & Install All", WS_CHILD | WS_VISIBLE,
+            st->btn_install = CreateWindowExW(0, L"BUTTON", L"Download && Install All", WS_CHILD | WS_VISIBLE,
                 174, 38, 165, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_INSTALL), st->hInst, nullptr);
             st->btn_history = CreateWindowExW(0, L"BUTTON", L"View Update History", WS_CHILD | WS_VISIBLE,
                 349, 38, 155, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_HISTORY), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Services (services.msc)", WS_CHILD | WS_VISIBLE,
+            HWND b_svc = CreateWindowExW(0, L"BUTTON", L"Services (services.msc)", WS_CHILD | WS_VISIBLE,
                 514, 38, 175, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_SERVICES), st->hInst, nullptr);
+
+            HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, st->btn_search,  L"Ask Windows Update for pending software/security updates without automatically downloading or rebooting.");
+            add_tooltip(tip, hwnd, st->btn_install, L"Download and install all pending updates listed below (requires running as Administrator).");
+            add_tooltip(tip, hwnd, st->btn_history, L"Show the latest 50 updates previously installed on this computer.");
+            add_tooltip(tip, hwnd, b_svc,           L"Open Windows Services (services.msc) to check or restart the Windows Update (wuauserv) service.");
 
             st->lv = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SHOWSELALWAYS,
