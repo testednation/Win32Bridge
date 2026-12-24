@@ -1,0 +1,191 @@
+#include "w32b/config.h"
+#include "w32b/routes.h"
+#include "w32b/uri.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <unordered_set>
+
+static int g_failures = 0;
+
+#define CHECK(expr) do { \
+    if (!(expr)) { \
+        std::cerr << "[FAIL] " << __FILE__ << ":" << __LINE__ << " — " #expr << "\n"; \
+        ++g_failures; \
+    } \
+} while (0)
+
+static void test_uri_parsing() {
+    auto u1 = w32b::parse_uri("ms-settings:network-wifi");
+    CHECK(u1.valid);
+    CHECK(u1.scheme == "ms-settings");
+    CHECK(u1.target == "network-wifi");
+
+    auto u2 = w32b::parse_uri("  \"MS-SETTINGS://Display-Advanced/?hdr=1&scale=150#top\" ");
+    CHECK(u2.valid);
+    CHECK(u2.scheme == "ms-settings");
+    CHECK(u2.target == "display-advanced");
+    CHECK(u2.param("hdr") == "1");
+    CHECK(u2.param("SCALE") == "150");
+
+    auto u3 = w32b::parse_uri("ms-availablenetworks:");
+    CHECK(u3.valid);
+    CHECK(u3.scheme == "ms-availablenetworks");
+    CHECK(u3.target.empty());
+
+    auto bad1 = w32b::parse_uri("not a uri");
+    CHECK(!bad1.valid);
+
+    auto bad2 = w32b::parse_uri(":missing-scheme");
+    CHECK(!bad2.valid);
+}
+
+static void test_edge_redirect() {
+    auto u1 = w32b::parse_uri("microsoft-edge:?url=https%3A%2F%2Fexample.com%2Fdocs%3Fa%3D1");
+    CHECK(w32b::extract_edge_redirect_url(u1) == "https://example.com/docs?a=1");
+
+    // Double-encoded URL from Windows Search/Widgets
+    auto u2 = w32b::parse_uri("microsoft-edge:?launchContext1=Microsoft.Windows.Search&url=https%253A%252F%252Fgithub.com%252Ftestednation");
+    CHECK(w32b::extract_edge_redirect_url(u2) == "https://github.com/testednation");
+
+    // Direct URL form
+    auto u3 = w32b::parse_uri("microsoft-edge:https://example.org/path?x=2");
+    CHECK(w32b::extract_edge_redirect_url(u3) == "https://example.org/path?x=2");
+
+    // Non-http schemes must be rejected for security (e.g. javascript:, file:)
+    auto evil = w32b::parse_uri("microsoft-edge:?url=javascript%3Aalert(1)");
+    CHECK(w32b::extract_edge_redirect_url(evil).empty());
+
+    auto evil_file = w32b::parse_uri("microsoft-edge:file:///C:/Windows/System32/cmd.exe");
+    CHECK(w32b::extract_edge_redirect_url(evil_file).empty());
+}
+
+static void test_search_ms_security() {
+    // Legitimate local search
+    auto local = w32b::parse_uri("search-ms:query=invoice&crumb=location:C%3A%5CUsers%5CAlice%5CDocuments");
+    auto sq_local = w32b::extract_search_ms_query(local);
+    CHECK(sq_local.query == "invoice");
+    CHECK(!sq_local.blocked_remote);
+    CHECK(sq_local.local_location == "C:\\Users\\Alice\\Documents");
+
+    // Phishing remote UNC/SMB share MUST be blocked
+    auto unc = w32b::parse_uri("search-ms:displayname=Invoices&crumb=location:%5C%5Cevil.example%5Cshare&query=pdf");
+    auto sq_unc = w32b::extract_search_ms_query(unc);
+    CHECK(sq_unc.blocked_remote);
+    CHECK(sq_unc.local_location.empty());
+
+    // WebDAV / http location MUST be blocked
+    auto dav = w32b::parse_uri("search-ms:crumb=location:https%3A%2F%2Fevil.example%2Fdav");
+    auto sq_dav = w32b::extract_search_ms_query(dav);
+    CHECK(sq_dav.blocked_remote);
+    CHECK(sq_dav.local_location.empty());
+}
+
+static void test_routing_table() {
+    const auto& routes = w32b::builtin_routes();
+    CHECK(routes.size() >= 150);
+
+    // Exact Settings -> BuiltInApplet
+    auto r_wifi = w32b::resolve_route(w32b::parse_uri("ms-settings:network-wifi"));
+    CHECK(r_wifi.matched);
+    CHECK(r_wifi.kind == w32b::RouteKind::BuiltInApplet);
+    CHECK(r_wifi.action == "wifi");
+
+    // Exact Settings -> Classic ShellCommand
+    auto r_time = w32b::resolve_route(w32b::parse_uri("ms-settings:dateandtime"));
+    CHECK(r_time.matched);
+    CHECK(r_time.kind == w32b::RouteKind::ShellCommand);
+    CHECK(r_time.action == "control.exe timedate.cpl");
+
+    // Prefix fallback inside ms-settings:
+    auto r_wu_sub = w32b::resolve_route(w32b::parse_uri("ms-settings:windowsupdate-optionalupdates"));
+    CHECK(r_wu_sub.matched);
+    CHECK(r_wu_sub.action == "update");
+
+    // Unknown ms-settings: falls back to hub
+    auto r_unknown = w32b::resolve_route(w32b::parse_uri("ms-settings:brand-new-win12-page"));
+    CHECK(r_unknown.matched);
+    CHECK(r_unknown.action == "hub");
+
+    // Shell flyouts
+    auto r_clip = w32b::resolve_route(w32b::parse_uri("ms-screenclip:"));
+    CHECK(r_clip.matched && r_clip.action == "flyout-clip");
+
+    auto r_proj = w32b::resolve_route(w32b::parse_uri("ms-projection:"));
+    CHECK(r_proj.matched && r_proj.action == "flyout-project");
+
+    // Security block (Follina)
+    auto r_msdt = w32b::resolve_route(w32b::parse_uri("ms-msdt:/id PCWDiagnostic"));
+    CHECK(r_msdt.matched && r_msdt.kind == w32b::RouteKind::BlockStub);
+
+    // Edge redirect
+    auto r_edge = w32b::resolve_route(w32b::parse_uri("microsoft-edge:?url=https://example.com"));
+    CHECK(r_edge.matched && r_edge.kind == w32b::RouteKind::EdgeRedirect);
+
+    // Managed schemes deduplicated
+    auto schemes = w32b::managed_schemes();
+    CHECK(schemes.size() >= 30);
+    std::unordered_set<std::string> uniq;
+    for (const auto& s : schemes) {
+        CHECK(uniq.insert(s.scheme).second);
+    }
+}
+
+static void test_config_ini_and_overrides() {
+    const std::string ini =
+        "[General]\n"
+        "redirect_settings=1\n"
+        "redirect_edge=0\n"
+        "log_blocked_uris=true\n"
+        "custom_browser=C:\\Program Files\\Firefox\\firefox.exe\n"
+        "\n"
+        "[Overrides]\n"
+        "ms-settings:display=control.exe desk.cpl\n"
+        "ms-clock=block\n"
+        "ms-photos=applet:search\n";
+
+    w32b::UserConfig cfg = w32b::parse_config_ini(ini);
+    CHECK(cfg.redirect_settings == true);
+    CHECK(cfg.redirect_edge == false);
+    CHECK(cfg.log_blocked_uris == true);
+    CHECK(cfg.custom_browser == "C:\\Program Files\\Firefox\\firefox.exe");
+
+    auto r1 = w32b::resolve_route(w32b::parse_uri("ms-settings:display"), &cfg);
+    CHECK(r1.from_user_config);
+    CHECK(r1.kind == w32b::RouteKind::UserCustom);
+    CHECK(r1.action == "control.exe desk.cpl");
+
+    auto r2 = w32b::resolve_route(w32b::parse_uri("ms-clock:"), &cfg);
+    CHECK(r2.from_user_config);
+    CHECK(r2.kind == w32b::RouteKind::BlockStub);
+
+    auto r3 = w32b::resolve_route(w32b::parse_uri("ms-photos:"), &cfg);
+    CHECK(r3.from_user_config);
+    CHECK(r3.kind == w32b::RouteKind::BuiltInApplet);
+    CHECK(r3.action == "search");
+
+    // Round-trip serialization
+    std::string serialized = w32b::serialize_config_ini(cfg);
+    w32b::UserConfig cfg2 = w32b::parse_config_ini(serialized);
+    CHECK(cfg2.redirect_edge == false);
+    CHECK(cfg2.log_blocked_uris == true);
+    CHECK(cfg2.custom_browser == cfg.custom_browser);
+    CHECK(cfg2.overrides.size() == 3);
+}
+
+int main() {
+    test_uri_parsing();
+    test_edge_redirect();
+    test_search_ms_security();
+    test_routing_table();
+    test_config_ini_and_overrides();
+
+    if (g_failures == 0) {
+        std::cout << "ALL WIN32BRIDGE CORE TESTS PASSED.\n";
+        return 0;
+    }
+    std::cerr << g_failures << " test assertion(s) failed.\n";
+    return 1;
+}

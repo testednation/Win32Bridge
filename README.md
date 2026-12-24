@@ -1,0 +1,70 @@
+# Win32Bridge
+
+**Win32Bridge** is a zero-dependency C/C++17 native Win32 replacement suite for Windows 8, 8.1, 10, and 11 `ms-*://` URI protocols — replacing `SystemSettings.exe`, `ShellExperienceHost.exe`, WebView2 flyouts, and inbox UWP/Store apps with fast, lightweight native Win32 tools.
+
+## Highlights
+
+* **Zero external runtime dependencies**: Statically linked Win32 C++17 binaries importing **only** stock Windows system DLLs (no UWP, no WinUI/XAML, no WebView2, no .NET, no MinGW/VC++ redistributables).
+* **Two-binary architecture**:
+  * `msdispatch.exe` — Ultra-lightweight protocol router & CLI (`< 200 KB`), dispatching `ms-*` URIs directly to classic Control Panel CPLs/MSCs, your default Win32 browser, silent security/bloat stubs, or `Win32Bridge.exe` applets.
+  * `Win32Bridge.exe` — Classic Win32 Control Center hub + **16 native Win32 applets, Shell Flyouts, and Inbox App replacements**.
+* **Safe reversible Registry Manager**: Installs per-user (`HKCU\Software\Classes\<scheme>`) overrides (including clearing `DelegateExecute` for `ms-settings:`), automatically saves pre-install snapshots to `%APPDATA%\Win32Bridge\backups\`, exports offline `.reg` files, and restores Windows defaults in one click.
+
+## Included Win32 Replacements
+
+### 1. Settings Gap-Fill Applets (`ms-settings:*` — 120+ pages routed)
+* **Classic CPL/MSC Direct Routes**: Automatically routes surviving Windows applets (`ncpa.cpl`, `mmsys.cpl`, `powercfg.cpl`, `timedate.cpl`, `intl.cpl`, `sysdm.cpl`, `appwiz.cpl`, `netplwiz.exe`, `lusrmgr.msc`, `diskmgmt.msc`, `cleanmgr.exe`, `rstrui.exe`, `slui.exe`, etc.).
+* **Wi-Fi & Network Manager** (`ms-settings:network-wifi`): Native `wlanapi.dll` + `iphlpapi.dll` scanner, Connect/Disconnect, adapter IPv4 overview, and quick links to `ncpa.cpl` / proxy / VPN.
+* **WASAPI Sound & Per-App Mixer** (`ms-settings:sound`, `ms-settings:apps-volume`): Native `IMMDeviceEnumerator` / `IAudioEndpointVolume` / `IAudioSessionManager2` master & per-application volume/mute controls.
+* **Display, Refresh Rate & Night Light** (`ms-settings:display`, `ms-settings:nightlight`): `EnumDisplayDevices` / `ChangeDisplaySettingsEx` resolution & refresh-rate switcher + GDI `SetDeviceGammaRamp` color warmth control.
+* **Classic Windows Update Client** (`ms-settings:windowsupdate*`): Native **WUA COM API** (`IUpdateSession`, `IUpdateSearcher`, `IUpdateDownloader`, `IUpdateInstaller`) for manual update checking, installation, and history viewing.
+* **Privacy & App Permissions** (`ms-settings:privacy*`): Direct GUI over `HKCU\...\CapabilityAccessManager\ConsentStore` (Camera, Microphone, Location, Contacts, Broad Filesystem, etc.) + Advertising ID toggle.
+* **Bluetooth, Installed Apps & Startup Manager** (`ms-settings:bluetooth`, `ms-settings:appsfeatures`, `ms-settings:startupapps`): Native `BluetoothAPIs.dll` paired-device manager, Registry `Uninstall` (x64 + WOW6432Node) uninstaller, and `Run` startup manager.
+
+### 2. Native Shell Flyouts
+* `ms-availablenetworks:` — Instant bottom-right Win32 Wi-Fi popup (`wlanapi.dll`).
+* `ms-actioncenter:` / `ms-controlcenter:` — Bottom-right Quick Controls popup (WASAPI volume, DDC/CI `dxva2.dll` brightness with gamma fallback, Night Light toggle, Sleep, quick launchers).
+* `ms-projection:` — 4-mode Display Projection popup calling Win32 `SetDisplayConfig` (`SDC_TOPOLOGY_*`).
+* `ms-screenclip:` / `ms-screensketch:` — Fullscreen dimmed region screenshot clipper copying to clipboard (`CF_BITMAP`) + Shift-drag WIC PNG saving (`windowscodecs.dll`).
+* `ms-inputapp:` — Win32 Emoji & Unicode symbol picker injecting directly via `SendInput(KEYEVENTF_UNICODE)`.
+
+### 3. Inbox App Replacements & Security Protections
+* `ms-windows-defender:` / `windowsdefender:` — Native WMI (`ROOT\Microsoft\Windows\Defender`) Defender Dashboard + `MpCmdRun.exe` Quick/Full scans and signature updates.
+* `ms-clock:` — High-resolution `QueryPerformanceCounter` Stopwatch with laps, Countdown Timer, and World Clock.
+* `ms-windows-store:` — Zero-UWP Win32 Package Store GUI wrapping `winget` (search, install, list, upgrade all).
+* `ms-photos:` — Instant native **WIC** (`IWICImagingFactory`) Photo Viewer with zoom, fit, 90° rotation, and folder navigation.
+* `search-ms:` — Safe Win32 Local File Search that **explicitly blocks remote UNC/SMB & WebDAV phishing `crumb=location:` parameters**.
+* `microsoft-edge:` — Extracts embedded `http(s)` URLs (including double-encoded Windows Search URLs, rejecting `javascript:`/`file:`) and opens your real default Win32 browser.
+* **Bloat & Risk Stubs**: Safely neuters `ms-msdt:` (Follina CVE-2022-30190), `ms-widgets:`, `ms-copilot:`, `ms-getstarted:`, `ms-feedback-hub:`, `ms-contact-support:`, and `ms-cxh:`.
+
+## CLI Usage (`msdispatch.exe`)
+
+```bat
+msdispatch.exe --hub                 :: Launch Win32Bridge Control Center GUI
+msdispatch.exe --install             :: Backup & install HKCU protocol handlers
+msdispatch.exe --uninstall           :: Restore original Windows protocol defaults
+msdispatch.exe --status              :: Show active handler status for every ms-* scheme
+msdispatch.exe --list                :: List all 170+ built-in routes
+msdispatch.exe --test ms-settings:display
+msdispatch.exe --export-reg handlers.reg
+msdispatch.exe "ms-settings:network-wifi"
+```
+
+## Building from Source
+
+### Linux Cross-Compile (MinGW-w64 Win64 & Win32 + Host Unit Tests)
+```bash
+chmod +x scripts/build_all.sh
+./scripts/build_all.sh v1.0.0
+```
+
+### Windows Native (MSVC / Visual Studio)
+```bat
+cmake -S . -B build-x64 -A x64
+cmake --build build-x64 --config Release
+ctest --test-dir build-x64 -C Release --output-on-failure
+```
+
+## License
+
+MIT License — see [LICENSE](LICENSE).

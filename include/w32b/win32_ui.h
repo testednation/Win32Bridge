@@ -1,0 +1,67 @@
+#pragma once
+
+#ifdef _WIN32
+
+#include <windows.h>
+#include <commctrl.h>
+#include <string>
+#include <vector>
+
+namespace w32b {
+
+// UTF-8 <-> UTF-16 conversions (Win32 native)
+std::wstring utf8_to_wide(const std::string& s);
+std::string wide_to_utf8(const std::wstring& w);
+
+// Directory containing the current executable (without trailing slash)
+std::wstring get_exe_dir();
+std::wstring get_exe_path();
+std::wstring get_appdata_dir();
+std::string get_config_path_utf8();
+
+// Enable Per-Monitor DPI Awareness dynamically (safe on Win7/8/10/11)
+void init_dpi_and_controls();
+
+// Shared system UI font (Segoe UI from SPI_GETNONCLIENTMETRICS)
+HFONT get_ui_font();
+HFONT get_ui_bold_font();
+HFONT get_mono_font();
+
+// Apply standard UI font to all child controls of a parent window
+void apply_font_to_children(HWND parent, HFONT font);
+
+// DPI scaling helper for 96-DPI base coordinates
+int dpi_scale(HWND hwnd, int px);
+
+// Launch a classic Win32 command line (e.g. "control.exe ncpa.cpl" or "explorer.exe shell:::{...}")
+bool launch_shell_command(const std::wstring& cmdline);
+
+// Launch a sibling executable (e.g. Win32Bridge.exe) with arguments
+bool launch_sibling_exe(const std::wstring& exe_name, const std::wstring& args);
+
+// Resolve user's real default Win32 web browser (skipping Edge if another is available,
+// or respecting custom_browser override) and open an http(s) URL.
+bool launch_default_browser(const std::wstring& url, const std::wstring& custom_browser = L"");
+
+// Anchor a flyout window cleanly at the bottom-right above the taskbar work area
+void position_bottom_right_flyout(HWND hwnd, int width, int height);
+
+// Center a standard dialog/window on the primary work area
+void center_window(HWND hwnd);
+
+// Copy Unicode text to the Windows clipboard
+bool copy_text_to_clipboard(HWND owner, const std::wstring& text);
+
+// Run a console command hidden and capture combined stdout/stderr into a string
+bool run_hidden_command_capture(const std::wstring& cmdline, std::string& out_text, DWORD timeout_ms = 30000);
+
+// ListView helpers
+void lv_add_column(HWND lv, int idx, const wchar_t* title, int width);
+int lv_add_row(HWND lv, const std::vector<std::wstring>& cols, LPARAM lparam = 0);
+
+// Standard Win32 message loop for a standalone applet window
+int run_window_loop(HWND hwnd);
+
+} // namespace w32b
+
+#endif // _WIN32
