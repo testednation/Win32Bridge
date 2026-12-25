@@ -188,11 +188,14 @@ struct TsState {
     HINSTANCE hInst = nullptr;
     int init_tab = 0;
     UserConfig cfg;
+    bool simple_mode = true;
     HWND tab = nullptr;
     HWND lbl_status = nullptr;
+    HWND btn_mode = nullptr;
 
     // Tab 0 controls
     std::vector<HWND> tab0_ctrls;
+    std::vector<HWND> tab0_adv_ctrls;
     HWND chk_ctx = nullptr;
     HWND chk_ext = nullptr;
     HWND chk_hid = nullptr;
@@ -201,18 +204,83 @@ struct TsState {
     HWND chk_bing = nullptr;
     HWND chk_sec = nullptr;
     HWND chk_shake = nullptr;
+    HWND btn_tw_apply = nullptr;
+    HWND btn_tw_rexp = nullptr;
+    HWND btn_tw_rdef = nullptr;
 
     // Tab 1 controls
     std::vector<HWND> tab1_ctrls;
+    std::vector<HWND> tab1_adv_ctrls;
     HWND lbl_active_shell = nullptr;
     HWND lv_shells = nullptr;
     HWND edit_custom = nullptr;
+    HWND btn_sh_launch = nullptr;
+    HWND btn_sh_web = nullptr;
+    HWND btn_sh_ref = nullptr;
     std::vector<DetectedShellRow> shells;
 };
 
-void show_ts_tab(TsState* st, int idx) {
-    for (HWND h : st->tab0_ctrls) ShowWindow(h, idx == 0 ? SW_SHOW : SW_HIDE);
-    for (HWND h : st->tab1_ctrls) ShowWindow(h, idx == 1 ? SW_SHOW : SW_HIDE);
+constexpr int ID_TS_MODE_TOGGLE = 7299;
+constexpr UINT WM_TS_APPLY_MODE = WM_APP + 92;
+
+void apply_ts_view_mode(TsState* st, HWND hwnd) {
+    const int y0 = kProHeaderH;
+    int idx = TabCtrl_GetCurSel(st->tab);
+    if (idx < 0) idx = 0;
+
+    auto in_vec = [](const std::vector<HWND>& v, HWND h) {
+        for (HWND x : v) if (x == h) return true;
+        return false;
+    };
+
+    for (HWND h : st->tab0_ctrls) {
+        bool show = (idx == 0) && (!st->simple_mode || !in_vec(st->tab0_adv_ctrls, h));
+        ShowWindow(h, show ? SW_SHOW : SW_HIDE);
+    }
+    for (HWND h : st->tab1_ctrls) {
+        bool show = (idx == 1) && (!st->simple_mode || !in_vec(st->tab1_adv_ctrls, h));
+        ShowWindow(h, show ? SW_SHOW : SW_HIDE);
+    }
+
+    if (st->simple_mode) {
+        SetWindowTextW(st->btn_mode, L"Advanced >>");
+        // Compact, spacious Tab 0 (5 safest everyday tweaks)
+        SetWindowPos(st->chk_ctx,    nullptr, 28, y0 + 82,  740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_ext,    nullptr, 28, y0 + 118, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_hid,    nullptr, 28, y0 + 154, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_recall, nullptr, 28, y0 + 190, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_bing,   nullptr, 28, y0 + 226, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_tw_apply, nullptr, 28,  y0 + 276, 185, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_tw_rexp,  nullptr, 224, y0 + 276, 150, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_tw_rdef,  nullptr, 386, y0 + 276, 210, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        // Clean, spacious Tab 1 (detected shells + 3 friendly buttons)
+        SetWindowPos(st->lv_shells,     nullptr, 28,  y0 + 92,  764, 326, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_sh_launch, nullptr, 28,  y0 + 432, 185, 32,  SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_sh_web,    nullptr, 224, y0 + 432, 200, 32,  SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_sh_ref,    nullptr, 434, y0 + 432, 120, 32,  SWP_NOZORDER | SWP_NOACTIVATE);
+    } else {
+        SetWindowTextW(st->btn_mode, L"Simple View <<");
+        // Full Advanced Tab 0 (all 8 tweaks)
+        SetWindowPos(st->chk_ctx,    nullptr, 28, y0 + 82,  740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_ext,    nullptr, 28, y0 + 114, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_hid,    nullptr, 28, y0 + 146, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_lock,   nullptr, 28, y0 + 178, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_recall, nullptr, 28, y0 + 210, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_bing,   nullptr, 28, y0 + 242, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_sec,    nullptr, 28, y0 + 274, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_shake,  nullptr, 28, y0 + 306, 740, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_tw_apply, nullptr, 28,  y0 + 356, 175, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_tw_rexp,  nullptr, 214, y0 + 356, 145, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_tw_rdef,  nullptr, 370, y0 + 356, 205, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        // Full Advanced Tab 1 (Custom .exe + HKCU Winlogon Shell + Classic Desktop Profile)
+        SetWindowPos(st->lv_shells,     nullptr, 28,  y0 + 92,  764, 240, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_sh_launch, nullptr, 184, y0 + 378, 152, 30,  SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_sh_ref,    nullptr, 684, y0 + 378, 108, 30,  SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_sh_web,    nullptr, 378, y0 + 418, 200, 30,  SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    InvalidateRect(hwnd, nullptr, TRUE);
 }
 
 void sync_tweaks_ui(TsState* st) {
@@ -347,17 +415,18 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->chk_shake  = add0(CreateWindowExW(0, L"BUTTON", L"Disable Aero Shake (prevent accidentally minimizing windows when dragging)",
                 WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 28, 306, 740, 24, hwnd, reinterpret_cast<HMENU>(ID_TW_AERO_SHAKE), st->hInst, nullptr));
 
-            HWND b_apply = add0(CreateWindowExW(0, L"BUTTON", L"Apply Selected Tweaks",
+            st->btn_tw_apply = add0(CreateWindowExW(0, L"BUTTON", L"Apply Selected Tweaks",
                 WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 28, 356, 175, 34, hwnd, reinterpret_cast<HMENU>(ID_TW_APPLY), st->hInst, nullptr));
-            HWND b_rexp  = add0(CreateWindowExW(0, L"BUTTON", L"Restart Explorer",
+            st->btn_tw_rexp  = add0(CreateWindowExW(0, L"BUTTON", L"Restart Explorer",
                 WS_CHILD | WS_VISIBLE, 214, 356, 145, 34, hwnd, reinterpret_cast<HMENU>(ID_TW_RESTART_EXP), st->hInst, nullptr));
-            HWND b_rdef  = add0(CreateWindowExW(0, L"BUTTON", L"Reset All to Windows Defaults",
+            st->btn_tw_rdef  = add0(CreateWindowExW(0, L"BUTTON", L"Reset All to Windows Defaults",
                 WS_CHILD | WS_VISIBLE, 370, 356, 205, 34, hwnd, reinterpret_cast<HMENU>(ID_TW_RESET_DEF), st->hInst, nullptr));
 
-            add0(CreateWindowExW(0, L"STATIC",
+            HWND lbl_t0_tip = add0(CreateWindowExW(0, L"STATIC",
                 L"Tip: Most Explorer tweaks take effect immediately after clicking 'Restart Explorer'.\r\n"
                 L"You can also export all tweaks + protocol routes into a single portable .w32b profile from the Hub.",
                 WS_CHILD | WS_VISIBLE, 28, 408, 750, 42, hwnd, nullptr, st->hInst, nullptr));
+            st->tab0_adv_ctrls = {st->chk_lock, st->chk_sec, st->chk_shake, lbl_t0_tip};
 
             add_tooltip(tip, hwnd, st->chk_ctx,    L"Registers the standard HKCU CLSID override so right-click opens the full classic menu directly on Windows 11.");
             add_tooltip(tip, hwnd, st->chk_ext,    L"Prevents disguised files like 'invoice.pdf.exe' by always showing real file extensions.");
@@ -367,9 +436,9 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             add_tooltip(tip, hwnd, st->chk_bing,   L"Stops Start Menu search from sending local search queries to Bing web search.");
             add_tooltip(tip, hwnd, st->chk_sec,    L"Displays HH:MM:SS on the taskbar clock.");
             add_tooltip(tip, hwnd, st->chk_shake,  L"Stops shaking a window title bar from minimizing all your other open windows.");
-            add_tooltip(tip, hwnd, b_apply, L"Write all checked/unchecked tweak settings to the Windows registry.");
-            add_tooltip(tip, hwnd, b_rexp,  L"Safely restarts explorer.exe so taskbar and context menu changes appear immediately.");
-            add_tooltip(tip, hwnd, b_rdef,  L"Removes all Win32Bridge tweak overrides and restores stock Windows defaults.");
+            add_tooltip(tip, hwnd, st->btn_tw_apply, L"Write all checked/unchecked tweak settings to the Windows registry.");
+            add_tooltip(tip, hwnd, st->btn_tw_rexp,  L"Safely restarts explorer.exe so taskbar and context menu changes appear immediately.");
+            add_tooltip(tip, hwnd, st->btn_tw_rdef,  L"Removes all Win32Bridge tweak overrides and restores stock Windows defaults.");
 
             // ---------------- TAB 1: Multi-Shell Companion Bridge ----------------
             auto add1 = [&](HWND h) { st->tab1_ctrls.push_back(h); return h; };
@@ -389,8 +458,8 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             lv_add_column(st->lv_shells, 2, L"Status", 135);
             lv_add_column(st->lv_shells, 3, L"Executable Path", 308);
 
-            // Custom shell registration bar
-            add1(CreateWindowExW(0, L"STATIC", L"Custom Shell .exe:", WS_CHILD | WS_VISIBLE,
+            // Custom shell registration bar (Advanced)
+            HWND lbl_cust = add1(CreateWindowExW(0, L"STATIC", L"Custom Shell .exe:", WS_CHILD | WS_VISIBLE,
                 28, 344, 118, 22, hwnd, nullptr, st->hInst, nullptr));
             st->edit_custom = add1(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", utf8_to_wide(st->cfg.custom_shell_path).c_str(),
                 WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 148, 340, 444, 24,
@@ -401,55 +470,62 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 700, 339, 92, 26, hwnd, reinterpret_cast<HMENU>(ID_SH_CUSTOM_SAVE), st->hInst, nullptr));
 
             // Row 1 shell actions
-            HWND b_pref  = add1(CreateWindowExW(0, L"BUTTON", L"Set Preferred Shell",     WS_CHILD | WS_VISIBLE, 28, 378, 148, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_SET_PREF), st->hInst, nullptr));
-            HWND b_lch   = add1(CreateWindowExW(0, L"BUTTON", L"Launch Shell / Config",   WS_CHILD | WS_VISIBLE, 184, 378, 152, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_LAUNCH), st->hInst, nullptr));
-            HWND b_login = add1(CreateWindowExW(0, L"BUTTON", L"Set as HKCU Login Shell", WS_CHILD | WS_VISIBLE, 344, 378, 166, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_SET_LOGIN), st->hInst, nullptr));
-            HWND b_rlog  = add1(CreateWindowExW(0, L"BUTTON", L"Reset Login to explorer", WS_CHILD | WS_VISIBLE, 518, 378, 158, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_RESET_LOGIN), st->hInst, nullptr));
-            HWND b_refsh = add1(CreateWindowExW(0, L"BUTTON", L"Rescan",                  WS_CHILD | WS_VISIBLE, 684, 378, 108, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_REFRESH), st->hInst, nullptr));
+            HWND b_pref       = add1(CreateWindowExW(0, L"BUTTON", L"Set Preferred Shell",     WS_CHILD | WS_VISIBLE, 28, 378, 148, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_SET_PREF), st->hInst, nullptr));
+            st->btn_sh_launch = add1(CreateWindowExW(0, L"BUTTON", L"Launch Shell / Config",   WS_CHILD | WS_VISIBLE, 184, 378, 152, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_LAUNCH), st->hInst, nullptr));
+            HWND b_login      = add1(CreateWindowExW(0, L"BUTTON", L"Set as HKCU Login Shell", WS_CHILD | WS_VISIBLE, 344, 378, 166, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_SET_LOGIN), st->hInst, nullptr));
+            HWND b_rlog       = add1(CreateWindowExW(0, L"BUTTON", L"Reset Login to explorer", WS_CHILD | WS_VISIBLE, 518, 378, 158, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_RESET_LOGIN), st->hInst, nullptr));
+            st->btn_sh_ref    = add1(CreateWindowExW(0, L"BUTTON", L"Rescan",                  WS_CHILD | WS_VISIBLE, 684, 378, 108, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_REFRESH), st->hInst, nullptr));
 
             // Row 2 shell actions
-            HWND b_cprof = add1(CreateWindowExW(0, L"BUTTON", L"Classic Desktop Profile (Safe Start/UWP Guard)...",
+            HWND b_cprof      = add1(CreateWindowExW(0, L"BUTTON", L"Classic Desktop Profile (Safe Start/UWP Guard)...",
                 WS_CHILD | WS_VISIBLE, 28, 418, 340, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_CLASSIC_PROF), st->hInst, nullptr));
-            HWND b_web   = add1(CreateWindowExW(0, L"BUTTON", L"Open Selected Shell Website",
+            st->btn_sh_web    = add1(CreateWindowExW(0, L"BUTTON", L"Open Selected Shell Website",
                 WS_CHILD | WS_VISIBLE, 378, 418, 200, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_WEBSITE), st->hInst, nullptr));
 
-            add1(CreateWindowExW(0, L"STATIC",
+            HWND lbl_t1_note  = add1(CreateWindowExW(0, L"STATIC",
                 L"Note: Full Shell replacements (Cairo, bbLean, LiteStep, or Custom .exe) can replace explorer.exe per-user via HKCU Winlogon\\Shell without touching other users.",
                 WS_CHILD | WS_VISIBLE, 28, 456, 764, 24, hwnd, nullptr, st->hInst, nullptr));
+            st->tab1_adv_ctrls = {lbl_cust, st->edit_custom, b_brw, b_csav, b_pref, b_login, b_rlog, b_cprof, lbl_t1_note};
 
             add_tooltip(tip, hwnd, st->edit_custom, L"Enter or browse to ANY custom Windows shell executable (.exe) you want Win32Bridge to partner with.");
             add_tooltip(tip, hwnd, b_brw,   L"Pick any shell executable (.exe) from your hard drive.");
             add_tooltip(tip, hwnd, b_csav,  L"Save your custom shell path into win32bridge.ini and set it as preferred.");
             add_tooltip(tip, hwnd, b_pref,  L"Mark the selected shell in the list as your preferred companion shell for Win32Bridge.");
-            add_tooltip(tip, hwnd, b_lch,   L"Start the selected shell or open its configuration window.");
+            add_tooltip(tip, hwnd, st->btn_sh_launch, L"Start the selected shell or open its configuration window.");
             add_tooltip(tip, hwnd, b_login, L"Sets HKCU\\...\\Winlogon\\Shell to the selected full shell executable for your Windows user account.");
             add_tooltip(tip, hwnd, b_rlog,  L"1-click safety restore: removes the custom HKCU Login Shell override so standard explorer.exe runs at sign-in.");
-            add_tooltip(tip, hwnd, b_refsh, L"Re-scan installed and running alternative Windows shells.");
+            add_tooltip(tip, hwnd, st->btn_sh_ref, L"Re-scan installed and running alternative Windows shells.");
             add_tooltip(tip, hwnd, b_cprof, L"Verifies an alternative shell is installed before opening UWP Manager to safely disable StartMenuExperienceHost & ShellExperienceHost.");
-            add_tooltip(tip, hwnd, b_web,   L"Open the official download/project page for the selected shell in your default browser.");
+            add_tooltip(tip, hwnd, st->btn_sh_web, L"Open the official download/project page for the selected shell in your default browser.");
 
             st->lbl_status = CreateWindowExW(0, L"STATIC", L"Ready.",
-                WS_CHILD | WS_VISIBLE, 14, 504, 792, 22, hwnd, reinterpret_cast<HMENU>(ID_TS_STATUS), st->hInst, nullptr);
+                WS_CHILD | WS_VISIBLE, 14, 506, 646, 22, hwnd, reinterpret_cast<HMENU>(ID_TS_STATUS), st->hInst, nullptr);
+            st->btn_mode = CreateWindowExW(0, L"BUTTON", L"Advanced >>",
+                WS_CHILD | WS_VISIBLE, 668, 502, 140, 26, hwnd, reinterpret_cast<HMENU>(ID_TS_MODE_TOGGLE), st->hInst, nullptr);
+            add_tooltip(tip, hwnd, st->btn_mode, L"Toggle between Beginner Simple View and Advanced Options (extra tweaks, Custom .exe shell, HKCU Winlogon Shell & Classic Desktop Profile).");
 
             apply_font_to_children(hwnd, get_ui_font());
             SendMessageW(t0_hdr, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
             SendMessageW(t1_hdr, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
             SendMessageW(st->lbl_active_shell, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
 
+            st->simple_mode = st->cfg.simple_mode;
             apply_window_theme(hwnd, st->cfg.theme_mode);
             sync_tweaks_ui(st);
             refresh_shells(st);
 
             TabCtrl_SetCurSel(st->tab, st->init_tab);
-            show_ts_tab(st, st->init_tab);
             return 0;
         }
+
+        case WM_TS_APPLY_MODE:
+            apply_ts_view_mode(st, hwnd);
+            return 0;
 
         case WM_NOTIFY: {
             auto* nm = reinterpret_cast<NMHDR*>(lp);
             if (nm->idFrom == ID_TS_TAB && nm->code == TCN_SELCHANGE) {
-                int sel = TabCtrl_GetCurSel(st->tab);
-                show_ts_tab(st, sel);
+                apply_ts_view_mode(st, hwnd);
             }
             return 0;
         }
@@ -457,6 +533,10 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_COMMAND: {
             int id = LOWORD(wp);
             switch (id) {
+                case ID_TS_MODE_TOGGLE:
+                    st->simple_mode = !st->simple_mode;
+                    apply_ts_view_mode(st, hwnd);
+                    break;
                 case ID_TW_APPLY: {
                     ShellTweakState tw;
                     tw.classic_context_menu      = (SendMessageW(st->chk_ctx,    BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -670,6 +750,7 @@ int run_applet_tweaks_shells(HINSTANCE hInst, const std::wstring&, int initial_t
         L"Classic Tweaks & Multi-Shell Bridge",
         L"Reversible Explorer tweaks + companion bridge for 9 third-party shells & custom .exe",
         false);
+    SendMessageW(hwnd, WM_TS_APPLY_MODE, 0, 0);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

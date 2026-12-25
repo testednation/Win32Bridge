@@ -192,44 +192,34 @@ struct SimpleCard {
 };
 
 static const SimpleCard kSimpleCards[] = {
-    {L"WI-FI", L"Wi-Fi & Internet", L"Connect Wi-Fi, fix Win11 scan,\nview adapter IPs & VPN",
+    {L"WI-FI", L"Wi-Fi & Internet", L"Connect to Wi-Fi networks\nor fix Windows 11 Wi-Fi scan",
      "wifi", L"ms-settings:network-wifi",
-     L"Scan Wi-Fi networks, fix Windows 11 24H2 Location blocking in 1 click, connect with WPA2/WPA3, or open ncpa.cpl.",
+     L"Scan nearby Wi-Fi networks, connect easily, or fix Windows 11 24H2 Location blocking in 1 click.",
      RGB(29, 111, 209), RGB(255, 255, 255), RGB(206, 219, 236)},
 
-    {L"AUDIO", L"Sound & Volume", L"Switch speakers/headphones,\nlive VU meter & per-app sliders",
+    {L"AUDIO", L"Sound & Volume", L"Switch speakers or headphones\nand adjust per-app volume",
      "sound", L"ms-settings:apps-volume",
-     L"Change your default playback device in 1 click, watch real-time audio levels, and adjust individual app volumes.",
+     L"Change your default speakers or headphones in 1 click and control individual app volumes.",
      RGB(16, 138, 86), RGB(255, 255, 255), RGB(206, 219, 236)},
 
-    {L"SCREEN", L"Display & Night Light", L"Resolution, refresh Hz, HDR,\nDPI scale & warm eye filter",
+    {L"SCREEN", L"Display & Night Light", L"Change screen resolution, text\nscale & warm eye-care filter",
      "display", L"ms-settings:display",
-     L"Adjust monitor resolution, Hz, HDR, per-monitor text scaling, or slide Night Light warmth for late-night comfort.",
+     L"Adjust monitor resolution, text scaling, or slide Night Light warmth for comfortable evening viewing.",
      RGB(217, 119, 6), RGB(255, 255, 255), RGB(206, 219, 236)},
 
-    {L"UPDATE", L"Windows Updates", L"Check, download & view history\nwith classic WUA engine",
+    {L"UPDATE", L"Windows Updates", L"Check & install Windows updates\non your own schedule",
      "update", L"ms-settings:windowsupdate",
-     L"Run Windows Update manually on your own schedule using the fast, classic Windows Update Agent.",
+     L"Search for pending updates, inspect update history, and install updates when you choose.",
      RGB(79, 70, 229), RGB(255, 255, 255), RGB(206, 219, 236)},
 
-    {L"SNIP", L"ScreenClip & Annotate", L"Capture screen, draw arrows,\nhighlight, redact & save PNG",
-     "flyout-clip", L"ms-screenclip:",
-     L"Drag any part of your screen to copy + annotate with Red Pen, Highlighter, Arrow, Rectangle, and Blackout Redact.",
-     RGB(215, 38, 76), RGB(255, 255, 255), RGB(206, 219, 236)},
-
-    {L"CLIP", L"Clipboard & Desktops", L"Searchable clipboard history\n(Ctrl+Alt+V) with pinning",
-     "clipboard", L"ms-settings:clipboard",
-     L"View, search, pin, and paste anything you copied earlier directly into your previous window.",
-     RGB(13, 148, 136), RGB(255, 255, 255), RGB(206, 219, 236)},
-
-    {L"SHELL", L"Tweaks & Any Shell", L"Classic Win11 menu, Open-Shell,\nRetroBar, Cairo & custom .exe",
-     "shells", L"ms-settings:personalization-start",
-     L"Restore classic Explorer tweaks and partner Win32Bridge with ANY alternative Windows shell or custom .exe.",
+    {L"SHELL", L"Classic Start & Tweaks", L"Restore classic right-click menu\n& partner with Open-Shell / shells",
+     "tweaks", L"ms-settings:personalization",
+     L"Turn on the classic right-click menu, file extensions, and partner with Open-Shell, RetroBar, or any Windows shell.",
      RGB(124, 58, 207), RGB(255, 255, 255), RGB(206, 219, 236)},
 
-    {L"CLEAN", L"UWP Bloat Manager", L"Rename, disable, remove or\n1-click restore all 42 UWP apps",
+    {L"CLEAN", L"Clean Windows Bloat", L"Safely turn off unwanted UWP\napps with 1-click undo",
      "uwp", L"ms-settings:appsfeatures",
-     L"Safely tame Windows 8-11 UWP SystemApps & bloat with .w32b_disabled renames, IFEO disables, and 1-click Restore All.",
+     L"Safely disable unwanted Windows bloat (Widgets, Copilot, Bing, Tips) with guaranteed 1-click Restore All.",
      RGB(185, 28, 28), RGB(255, 255, 255), RGB(206, 219, 236)},
 };
 
@@ -260,8 +250,6 @@ enum HubCtrlId {
     // Simple Mode colorful cards (150..165) & bottom pills (170..179)
     ID_SIMPLE_CARD_BASE  = 150,
     ID_SIMPLE_ENABLE     = 170,
-    ID_SIMPLE_TRAY       = 171,
-    ID_SIMPLE_DEFENDER   = 172,
     ID_SIMPLE_TO_ADV     = 173,
 
     // Tab 0 (Advanced): Launchpad buttons (200..240)
@@ -291,10 +279,12 @@ enum HubCtrlId {
 };
 
 static const SimpleActionPill kSimplePills[] = {
-    {L"1-Click Enable Win32Bridge (Safe)", L"Saves a backup snapshot first, then registers Win32Bridge for ms-settings:, flyouts, and inbox apps (current user only).", ID_SIMPLE_ENABLE, RGB(16, 138, 86), RGB(255, 255, 255)},
-    {L"Start Taskbar Tray & Hotkeys",      L"Adds the Win32Bridge bridge icon to your taskbar tray and enables Ctrl+Alt+A/N/V/T/S/P/E/W hotkeys.", ID_SIMPLE_TRAY, RGB(14, 116, 204), RGB(255, 255, 255)},
-    {L"Defender & Privacy Controls",       L"Open the classic Windows Defender WMI scanner & dashboard.", ID_SIMPLE_DEFENDER, RGB(13, 148, 136), RGB(255, 255, 255)},
-    {L"Show All 26 Tools (Advanced) >>",   L"Switch to full Advanced Mode with all 26 classic tools, 175+ URI routes, custom overrides, and .w32b profiles.", ID_SIMPLE_TO_ADV, RGB(79, 70, 229), RGB(255, 255, 255)},
+    {L"Enable Win32Bridge (1-Click Safe Setup)",
+     L"Saves a backup snapshot first, activates classic Win32 links for your user account, and starts the taskbar tray icon.",
+     ID_SIMPLE_ENABLE, RGB(16, 138, 86), RGB(255, 255, 255)},
+    {L"More Tools & Advanced Settings (26 Tools) >>",
+     L"Switch to Advanced Mode for ScreenClip, Clipboard History, Virtual Desktops, Defender, Privacy, 175+ URI routes, Themes & .w32b Profiles.",
+     ID_SIMPLE_TO_ADV, RGB(79, 70, 229), RGB(255, 255, 255)},
 };
 
 struct LaunchTile {
@@ -374,6 +364,9 @@ struct HubState {
     HWND tab = nullptr;
     HWND status = nullptr;
     HWND btn_mode_toggle = nullptr;
+    HWND btn_qhelp = nullptr;
+    HWND lbl_hdr_title = nullptr;
+    HWND lbl_hdr_sub = nullptr;
 
     HICON app_icon_big = nullptr;
     HFONT title_font = nullptr;
@@ -382,6 +375,7 @@ struct HubState {
     HFONT badge_font = nullptr;
     HBRUSH header_brush = nullptr;
 
+    std::vector<HWND> adv_hdr_ctrls;
     std::vector<HWND> simple_ctrls;
     std::vector<HWND> tab0_ctrls;
     std::vector<HWND> tab1_ctrls;
@@ -420,19 +414,33 @@ void update_view_visibility(HubState* st, HWND hwnd) {
         toggle(st->tab0_ctrls, false);
         toggle(st->tab1_ctrls, false);
         toggle(st->tab2_ctrls, false);
+        toggle(st->adv_hdr_ctrls, false);
         toggle(st->simple_ctrls, true);
-        if (st->btn_mode_toggle) SetWindowTextW(st->btn_mode_toggle, L"Advanced Mode");
+        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v2.3");
+        if (st->lbl_hdr_sub)   SetWindowTextW(st->lbl_hdr_sub, L"Simple, classic Windows controls — 100% safe & reversible.");
+        if (st->btn_qhelp)       SetWindowPos(st->btn_qhelp, nullptr, 744, 19, 76, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (st->btn_mode_toggle) {
+            SetWindowPos(st->btn_mode_toggle, nullptr, 828, 19, 138, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowTextW(st->btn_mode_toggle, L"Advanced Mode >>");
+        }
         SendMessageW(st->status, SB_SETTEXTW, 0,
-                     reinterpret_cast<LPARAM>(L"Colorful Simple Mode (Beginner Friendly) — Hover any card for tips, or click 'Advanced Mode' for all 26 tools & 175+ routes."));
+                     reinterpret_cast<LPARAM>(L"Simple Mode (Beginner Friendly) — Hover any card for tips, or click 'Advanced Mode >>' for all 26 tools."));
     } else {
         toggle(st->simple_ctrls, false);
+        toggle(st->adv_hdr_ctrls, true);
         ShowWindow(st->tab, SW_SHOW);
         int idx = TabCtrl_GetCurSel(st->tab);
         if (idx < 0) idx = 0;
         toggle(st->tab0_ctrls, idx == 0);
         toggle(st->tab1_ctrls, idx == 1);
         toggle(st->tab2_ctrls, idx == 2);
-        if (st->btn_mode_toggle) SetWindowTextW(st->btn_mode_toggle, L"Simple Mode");
+        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v2.3 — Control Center");
+        if (st->lbl_hdr_sub)   SetWindowTextW(st->lbl_hdr_sub, L"All 26 Win32 tools, 175+ ms-* routes, multi-shell bridge & portable profiles.");
+        if (st->btn_mode_toggle) {
+            SetWindowPos(st->btn_mode_toggle, nullptr, 496, 19, 108, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowTextW(st->btn_mode_toggle, L"Simple Mode");
+        }
+        if (st->btn_qhelp) SetWindowPos(st->btn_qhelp, nullptr, 908, 19, 58, 32, SWP_NOZORDER | SWP_NOACTIVATE);
     }
     InvalidateRect(hwnd, nullptr, TRUE);
 }
@@ -573,20 +581,15 @@ void edit_selected_route_override(HubState* st, HWND hwnd) {
 
 void show_beginner_guide(HWND hwnd) {
     MessageBoxW(hwnd,
-        L"Welcome to Win32Bridge v2.2.0!\n\n"
-        L"COLORFUL SIMPLE MODE vs ADVANCED MODE:\n"
-        L"- Simple Mode shows 8 color-coded cards for the everyday tools most people use.\n"
-        L"- Click 'Advanced Mode' anytime to unlock all 26 Win32 tools, 175+ ms-* URI routes, custom overrides, Theme Engine, and portable .w32b profiles.\n\n"
-        L"WI-FI TROUBLESHOOTING ON WINDOWS 11 24H2+:\n"
-        L"If Windows 11 hides Wi-Fi networks, open 'Wi-Fi & Internet' and click 'Fix Win11 Location Scan' — Win32Bridge also uses an automatic netsh + saved-profile fallback.\n\n"
-        L"GLOBAL HOTKEYS (WHEN TRAY IS RUNNING):\n"
-        L"  Ctrl+Alt+A = Quick Controls & Notification Log\n"
-        L"  Ctrl+Alt+N = Available Wi-Fi Networks   |   Ctrl+Alt+V = Clipboard History\n"
-        L"  Ctrl+Alt+T = Virtual Desktops           |   Ctrl+Alt+S = ScreenClip & Annotate\n"
-        L"  Ctrl+Alt+P = Display Projection         |   Ctrl+Alt+E = Emoji Picker\n"
-        L"  Ctrl+Alt+W = Open This Control Center\n\n"
+        L"Welcome to Win32Bridge v2.3.0!\n\n"
+        L"SIMPLE MODE vs ADVANCED MODE:\n"
+        L"- Simple Mode shows only the 6 everyday essentials — clean, safe, and clutter-free.\n"
+        L"- Key applets (Wi-Fi, UWP Bloat Cleaner, Classic Tweaks & Shells) also open in Beginner Safe View with a 1-click 'Advanced >>' button whenever you want power-user controls.\n"
+        L"- Click 'Advanced Mode >>' anytime to unlock all 26 classic tools, 175+ ms-* routes, custom overrides, Theme Engine, and portable .w32b profiles.\n\n"
+        L"WI-FI TIP ON WINDOWS 11 24H2+:\n"
+        L"If Wi-Fi networks don't appear, open 'Wi-Fi & Internet' and click 'Fix Win11 Wi-Fi Scan'.\n\n"
         L"100% REVERSIBLE: Restore Windows defaults anytime from Advanced Mode -> Tab 3.",
-        L"Win32Bridge v2.2.0 — Beginner Guide", MB_OK | MB_ICONINFORMATION);
+        L"Win32Bridge v2.3.0 — Beginner Guide", MB_OK | MB_ICONINFORMATION);
 }
 
 void draw_simple_card(const DRAWITEMSTRUCT* dis, HubState* st, const SimpleCard& card) {
@@ -703,33 +706,36 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
             // --- Executive Deep-Navy Header Banner with Embedded Icon & Dark-Slate Pill Buttons ---
-            HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge v2.2 — Control Center",
-                WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 72, 12, 418, 26, hwnd, nullptr, st->hInst, nullptr);
-            CreateWindowExW(0, L"STATIC",
-                L"Zero UWP, multi-shell ready, 100% reversible — hover any control for tips.",
-                WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 72, 40, 418, 20, hwnd, nullptr, st->hInst, nullptr);
+            HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge v2.3",
+                WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP | SS_NOPREFIX, 72, 12, 418, 26, hwnd, nullptr, st->hInst, nullptr);
+            HWND lbl_sub = CreateWindowExW(0, L"STATIC",
+                L"Simple, classic Windows controls — 100% safe & reversible.",
+                WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP | SS_NOPREFIX, 72, 40, 418, 20, hwnd, nullptr, st->hInst, nullptr);
+            st->lbl_hdr_title = lbl_title;
+            st->lbl_hdr_sub   = lbl_sub;
 
-            st->btn_mode_toggle = CreateWindowExW(0, L"BUTTON", L"Advanced Mode",
-                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 496, 19, 108, 32,
+            st->btn_mode_toggle = CreateWindowExW(0, L"BUTTON", L"Advanced Mode >>",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 828, 19, 138, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_MODE_TOGGLE), st->hInst, nullptr);
             HWND btn_qenable = CreateWindowExW(0, L"BUTTON", L"Quick Enable",
-                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 610, 19, 92, 32,
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 610, 19, 92, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_QUICK_ENABLE), st->hInst, nullptr);
             HWND btn_qtray = CreateWindowExW(0, L"BUTTON", L"Start Tray",
-                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 708, 19, 76, 32,
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 708, 19, 76, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_START_TRAY), st->hInst, nullptr);
             HWND btn_qshells = CreateWindowExW(0, L"BUTTON", L"Shells",
-                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 790, 19, 58, 32,
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 790, 19, 58, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_SHELLS), st->hInst, nullptr);
             HWND btn_quwp = CreateWindowExW(0, L"BUTTON", L"UWP",
-                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 854, 19, 48, 32,
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 854, 19, 48, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_UWP_MGR), st->hInst, nullptr);
-            HWND btn_qhelp = CreateWindowExW(0, L"BUTTON", L"Guide?",
-                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 908, 19, 58, 32,
+            st->btn_qhelp = CreateWindowExW(0, L"BUTTON", L"Guide?",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 744, 19, 76, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_BEGINNER_HELP), st->hInst, nullptr);
+            st->adv_hdr_ctrls = {btn_qenable, btn_qtray, btn_qshells, btn_quwp};
 
             add_tooltip(st->tip, hwnd, st->btn_mode_toggle,
-                L"Switch anytime between Simple Mode (8 essential cards) and Advanced Mode (all 26 tools, 175+ routes, overrides & profiles).");
+                L"Switch anytime between Simple Mode (6 everyday tools) and Advanced Mode (all 26 tools, 175+ routes, overrides & profiles).");
             add_tooltip(st->tip, hwnd, btn_qenable,
                 L"One-click setup: registers Win32Bridge for ms-settings:, taskbar flyouts, and inbox apps (current user only).");
             add_tooltip(st->tip, hwnd, btn_qtray,
@@ -738,26 +744,26 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 L"Multi-Shell Companion Bridge supporting Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo, Blackbox, LiteStep, or Custom .exe.");
             add_tooltip(st->tip, hwnd, btn_quwp,
                 L"Rename (.w32b_disabled), Disable, Remove, or 1-click Restore all 42 Windows UWP components.");
-            add_tooltip(st->tip, hwnd, btn_qhelp,
+            add_tooltip(st->tip, hwnd, st->btn_qhelp,
                 L"Plain-English Beginner Guide, Wi-Fi Win11 tip, and global hotkey cheat sheet.");
 
             // ================================================================
-            // SIMPLE MODE VIEW (8 Elevated Rounded Cards + 4 Quick Action Pills)
+            // SIMPLE MODE VIEW (6 Spacious Everyday Cards + 2 Primary Actions)
             // ================================================================
             HWND s_intro = CreateWindowExW(0, L"STATIC",
-                L"Simple Mode — Select a card below to launch a native classic Win32 replacement tool:",
-                WS_CHILD, 20, 86, 940, 22, hwnd, nullptr, st->hInst, nullptr);
+                L"What would you like to manage?",
+                WS_CHILD | SS_NOPREFIX, 20, 86, 940, 22, hwnd, nullptr, st->hInst, nullptr);
             st->simple_ctrls.push_back(s_intro);
 
             const int sc_count = static_cast<int>(sizeof(kSimpleCards) / sizeof(kSimpleCards[0]));
             for (int i = 0; i < sc_count; ++i) {
-                int r = i / 4;
-                int c = i % 4;
-                int x = 20 + c * 238;
-                int y = 118 + r * 174;
+                int r = i / 3;
+                int c = i % 3;
+                int x = 20 + c * 322;
+                int y = 118 + r * 184;
                 HWND card_btn = CreateWindowExW(0, L"BUTTON", kSimpleCards[i].title,
                     WS_CHILD | BS_OWNERDRAW | WS_TABSTOP,
-                    x, y, 224, 158,
+                    x, y, 304, 166,
                     hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_SIMPLE_CARD_BASE + i)),
                     st->hInst, nullptr);
                 add_tooltip(st->tip, hwnd, card_btn, kSimpleCards[i].tooltip);
@@ -765,16 +771,16 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             HWND s_qhdr = CreateWindowExW(0, L"STATIC",
-                L"Quick Setup && Everyday Actions (Safe && 100% Reversible):",
-                WS_CHILD, 20, 480, 440, 22, hwnd, nullptr, st->hInst, nullptr);
+                L"Quick Setup:",
+                WS_CHILD | SS_NOPREFIX, 20, 488, 440, 22, hwnd, nullptr, st->hInst, nullptr);
             st->simple_ctrls.push_back(s_qhdr);
 
             const int pill_count = static_cast<int>(sizeof(kSimplePills) / sizeof(kSimplePills[0]));
             for (int i = 0; i < pill_count; ++i) {
-                int x = 20 + i * 238;
+                int x = 20 + i * 484;
                 HWND pbtn = CreateWindowExW(0, L"BUTTON", kSimplePills[i].label,
                     WS_CHILD | BS_OWNERDRAW | WS_TABSTOP,
-                    x, 510, 224, 46,
+                    x, 516, 464, 46,
                     hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kSimplePills[i].ctrl_id)),
                     st->hInst, nullptr);
                 add_tooltip(st->tip, hwnd, pbtn, kSimplePills[i].tooltip);
@@ -782,9 +788,8 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             HWND s_tipbox = CreateWindowExW(0, L"STATIC",
-                L"Tip: Missing Wi-Fi networks on Windows 11 24H2+? Open 'Wi-Fi && Internet' -> click 'Fix Win11 Location Scan'. "
-                L"Works with Open-Shell, RetroBar, StartAllBack, Cairo, Windhawk && custom shells!",
-                WS_CHILD, 20, 574, 940, 36, hwnd, nullptr, st->hInst, nullptr);
+                L"Everything is 100% safe & reversible. Hover any card for a plain-English tip, or switch to Advanced Mode anytime for all 26 tools.",
+                WS_CHILD | SS_NOPREFIX, 20, 578, 944, 24, hwnd, nullptr, st->hInst, nullptr);
             st->simple_ctrls.push_back(s_tipbox);
 
             // ================================================================
@@ -803,7 +808,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             TabCtrl_InsertItem(st->tab, 2, &ti);
 
             st->status = CreateWindowExW(0, STATUSCLASSNAMEW,
-                L"Win32Bridge v2.2.0 — Ready.",
+                L"Win32Bridge v2.3.0 — Ready.",
                 WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                 0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(ID_STATUS), st->hInst, nullptr);
 
@@ -1094,11 +1099,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 launch_sibling_exe(L"Win32Bridge.exe", L"--applet uwp");
                 return 0;
             }
-            if (id == ID_SIMPLE_DEFENDER) {
-                launch_sibling_exe(L"Win32Bridge.exe", L"--applet defender");
-                return 0;
-            }
-            if (id == ID_HDR_START_TRAY || id == ID_SIMPLE_TRAY) {
+            if (id == ID_HDR_START_TRAY) {
                 launch_sibling_exe(L"Win32Bridge.exe", L"--tray");
                 SendMessageW(st->status, SB_SETTEXTW, 0,
                              reinterpret_cast<LPARAM>(L"Taskbar Tray Companion started (Clipboard History + hotkeys Ctrl+Alt+A/N/V/T/S/P/E/W active)."));
@@ -1110,6 +1111,10 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 std::wstring msg;
                 std::wstring dispatch_exe = find_sibling_exe(L"msdispatch.exe");
                 install_protocol_handlers(dispatch_exe, st->cfg, count, msg);
+                if (id == ID_SIMPLE_ENABLE) {
+                    launch_sibling_exe(L"Win32Bridge.exe", L"--tray");
+                    msg += L"\n\nTaskbar Tray Companion has also been started for quick Wi-Fi & Controls access.";
+                }
                 populate_registry_status(st);
                 MessageBoxW(hwnd, msg.c_str(), L"Win32Bridge Quick Setup", MB_OK | MB_ICONINFORMATION);
                 return 0;
@@ -1253,7 +1258,7 @@ int run_hub_window(HINSTANCE hInst, int force_mode) {
     st.force_mode = force_mode;
 
     HWND hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"Win32Bridge v2.2.0 — Classic Win32 Control Center & Multi-Shell Suite",
+        0, wc.lpszClassName, L"Win32Bridge v2.3.0 — Classic Win32 Control Center & Multi-Shell Suite",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 992, 690,
         nullptr, nullptr, hInst, &st);

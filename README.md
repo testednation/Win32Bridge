@@ -2,7 +2,7 @@
   <img src="docs/icon.png" alt="Win32Bridge Icon" width="112" height="112">
 </p>
 
-<h1 align="center">Win32Bridge v2.2.0</h1>
+<h1 align="center">Win32Bridge v2.3.0</h1>
 
 <p align="center">
   <strong>Zero-Dependency Native Win32 Replacement Suite for Windows <code>ms-*://</code> Protocols, Flyouts &amp; UWP Apps</strong><br>
@@ -11,7 +11,7 @@
 
 ---
 
-![Win32Bridge v2.2.0 Colorful Beginner Simple Mode](docs/screenshot-simple.png)
+![Win32Bridge v2.3.0 Clean Beginner Simple Mode](docs/screenshot-simple.png)
 
 ## Why Win32Bridge?
 
@@ -21,14 +21,16 @@ Windows 8, 8.1, 10, and 11 route everyday system links (`ms-settings:*`, `ms-ava
 
 ---
 
-## What's New in v2.2.0
+## What's New in v2.3.0
 
-* **Unified Professional Win32 Design System Across All 23 UI Modules**:
-  * **Cohesive Executive Chrome (`install_pro_chrome`)**: Every Settings applet (9), Shell Flyout (7), and Classic Inbox App (6) now shares a Deep-Navy (`#13294B`) + 2px Gold (`#DAA836`) branded header banner with embedded Bridge icon, crisp typography, cool-alabaster (`#F4F7FB`) canvas, and double-buffered Explorer-styled `ListView` tables — still 100% pure Win32 and Windows XP SP3 compatible.
-  * **Polished Control Center Hub**: Upgraded top-bar buttons to cohesive dark-slate navy owner-drawn pills (with emerald `Quick Enable` and gold-trimmed Mode Toggle), elevated white Simple Mode cards with subtle drop shadows and colored top accents, and sleek flat-modern Advanced Mode tiles with category-colored left accent bars (`Blue` = Settings/Shells, `Teal` = Flyouts, `Indigo` = Classic Apps).
-  * **Branded Photo Viewer & ScreenClip Toolbars**: Both the WIC Photo Viewer and ScreenClip Annotation Editor feature matching navy-and-gold toolbars and embedded window icons.
-* **Built on v2.1.0 Foundation**:
-  * Colorful Beginner Simple Mode (default) + 1-click Advanced Mode toggle, custom multi-resolution app icon (`resources/win32bridge.ico`), Win11 24H2+ Wi-Fi Location Scan fix + `netsh` fallback + saved-profile merge, versioned portable filenames (`Win32Bridge-v2.2.0-x64.exe`), and automated Wine64 functional tests.
+* **Decluttered Beginner-First Simple Mode (Zero Duplicate Clutter)**:
+  * **Calm 6-Card Control Center**: Simple Mode now opens with a clean 2-button header (`Guide?` + `Advanced Mode >>`), **6 spacious everyday cards** (**Wi-Fi & Internet**, **Sound & Volume**, **Display & Night Light**, **Windows Updates**, **Classic Start & Tweaks**, **Clean Windows Bloat**), and **2 non-duplicated bottom actions** (`Enable Win32Bridge (1-Click Safe Setup)` which activates hooks + starts the tray together, and `More Tools & Advanced Settings >>`).
+  * **Beginner Safe View + `Advanced >>` Toggle Inside Key Applets**:
+    * **Wi-Fi Manager**: Shows a clean Wi-Fi list + 4 essential actions (`Scan Wi-Fi`, `Connect`, `Disconnect`, `Fix Win11 Wi-Fi Scan`) — hiding `Hidden SSID`, `Forget`, `ncpa.cpl`, `inetcpl.cpl`, `rasphone`, and raw IPv4 adapter tables until `Advanced >>` is clicked.
+    * **UWP Bloat Cleaner**: Shows **only Safe Bloat** items in Beginner Safe Mode (hiding core Windows components, preset clutter, `.w32b_disabled` Rename, `Appx Purge`, and developer logs until `Advanced >>` is clicked).
+    * **Classic Tweaks & Multi-Shell Bridge**: Shows the 5 safest everyday tweaks + clean 3-button shell launcher in Simple View, tucking extra registry tweaks, Custom `.exe` registration, `HKCU Winlogon\Shell` overrides, and the Classic Desktop Profile guard cleanly into `Advanced >>`.
+* **Built on v2.2.0 Executive Win32 Chrome**:
+  * Unified Deep-Navy + Gold branded headers, cool-alabaster canvas, seamless white tab pages, and Explorer-styled ListViews across all 23 UI modules — 100% Windows XP SP3 (`5.01`) through Windows 11 compatible.
 
 ---
 
@@ -37,26 +39,26 @@ Windows 8, 8.1, 10, and 11 route everyday system links (`ms-settings:*`, `ms-ava
 <details open>
 <summary><strong>Advanced Mode Control Center (26 Classic Tools)</strong></summary>
 
-![Win32Bridge v2.2.0 Advanced Mode](docs/screenshot-hub.png)
+![Win32Bridge v2.3.0 Advanced Mode](docs/screenshot-hub.png)
 
 </details>
 
 <details>
-<summary><strong>Multi-Shell Companion Bridge (Any Shell + Custom .exe)</strong></summary>
+<summary><strong>Multi-Shell Companion Bridge (Beginner View &amp; Advanced Toggle)</strong></summary>
 
 ![Win32Bridge Multi-Shell Companion Bridge](docs/screenshot-shells.png)
 
 </details>
 
 <details>
-<summary><strong>Wi-Fi &amp; Network Manager (with Win11 Location Fix &amp; netsh Fallback)</strong></summary>
+<summary><strong>Wi-Fi &amp; Network Manager (Clean Simple View + Win11 Fix)</strong></summary>
 
 ![Win32Bridge Wi-Fi Manager](docs/screenshot-wifi.png)
 
 </details>
 
 <details>
-<summary><strong>UWP Component Manager (Rename / Disable / Remove / 1-Click Restore)</strong></summary>
+<summary><strong>UWP Component Manager (Beginner Safe Bloat View + 1-Click Undo)</strong></summary>
 
 ![Win32Bridge UWP Component Manager](docs/screenshot-uwp.png)
 
@@ -70,12 +72,12 @@ Visit the [GitHub Releases](https://github.com/testednation/Win32Bridge/releases
 
 | File | Best For | Inside |
 |---|---|---|
-| **`Win32Bridge-v2.2.0-Setup.exe`** | **Most Windows 7–11 users** (recommended) | Auto-selects native 64-bit or 32-bit, Start Menu shortcuts, optional auto-tray & clean uninstaller |
-| **`Win32Bridge-v2.2.0-win32-Setup.exe`** | **32-bit Windows** (or 32-bit install on 64-bit Windows) | WOW64-hardened 32-bit installer |
-| **`Win32Bridge-v2.2.0-win64-portable.zip`** | Portable / USB drive (64-bit) | `Win32Bridge-v2.2.0-x64.exe` + `msdispatch-v2.2.0-x64.exe` |
-| **`Win32Bridge-v2.2.0-win32-portable.zip`** | Portable / USB drive (32-bit) | `Win32Bridge-v2.2.0-x86.exe` + `msdispatch-v2.2.0-x86.exe` |
-| **`Win32Bridge-v2.2.0-win32-xp-portable.zip`** | **Windows XP SP3 (32-bit, subsystem `5.01`)** | `Win32Bridge-v2.2.0-win32-xp.exe` + `msdispatch-v2.2.0-win32-xp.exe` (audited zero Vista+ static imports) |
-| **`Win32Bridge-v2.2.0-win-msvc-*.zip`** | Native Visual Studio MSVC portable builds | Versioned `x64` / `x86` MSVC binaries |
+| **`Win32Bridge-v2.3.0-Setup.exe`** | **Most Windows 7–11 users** (recommended) | Auto-selects native 64-bit or 32-bit, Start Menu shortcuts, optional auto-tray & clean uninstaller |
+| **`Win32Bridge-v2.3.0-win32-Setup.exe`** | **32-bit Windows** (or 32-bit install on 64-bit Windows) | WOW64-hardened 32-bit installer |
+| **`Win32Bridge-v2.3.0-win64-portable.zip`** | Portable / USB drive (64-bit) | `Win32Bridge-v2.3.0-x64.exe` + `msdispatch-v2.3.0-x64.exe` |
+| **`Win32Bridge-v2.3.0-win32-portable.zip`** | Portable / USB drive (32-bit) | `Win32Bridge-v2.3.0-x86.exe` + `msdispatch-v2.3.0-x86.exe` |
+| **`Win32Bridge-v2.3.0-win32-xp-portable.zip`** | **Windows XP SP3 (32-bit, subsystem `5.01`)** | `Win32Bridge-v2.3.0-win32-xp.exe` + `msdispatch-v2.3.0-win32-xp.exe` (audited zero Vista+ static imports) |
+| **`Win32Bridge-v2.3.0-win-msvc-*.zip`** | Native Visual Studio MSVC portable builds | Versioned `x64` / `x86` MSVC binaries |
 | **`SHA256SUMS.txt`** | Checksum verification | SHA-256 hashes for all release files |
 
 ---
@@ -114,7 +116,7 @@ Works with **any** alternative Windows shell — not just Open-Shell:
 ## CLI & Testing
 
 ```bat
-Win32Bridge.exe --simple                :: Open Colorful Beginner Simple Mode
+Win32Bridge.exe --simple                :: Open Clean Beginner Simple Mode
 Win32Bridge.exe --advanced              :: Open Full Advanced Control Center (26 tools)
 Win32Bridge.exe --tray                  :: Start Taskbar Tray Companion & Clipboard listener
 Win32Bridge.exe --self-test             :: Run built-in Win32 self-test (icon, routes, netsh parser)
@@ -125,8 +127,8 @@ msdispatch.exe --test ms-settings:network-wifi
 
 ### Build & Functional Test from Source (Linux + MinGW-w64 + Wine64)
 ```bash
-./scripts/build_all.sh v2.2.0           # Linux unit tests + Win64/Win32/WinXP SP3 builds + PE audit
-./scripts/functional_test.sh v2.2.0     # Wine64 --self-test, CLI, .reg export & 12 live GUI smoke tests
+./scripts/build_all.sh v2.3.0           # Linux unit tests + Win64/Win32/WinXP SP3 builds + PE audit
+./scripts/functional_test.sh v2.3.0     # Wine64 --self-test, CLI, .reg export & 12 live GUI smoke tests
 ```
 
 ### Build on Windows (MSVC)

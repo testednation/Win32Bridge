@@ -185,9 +185,11 @@ enum WifiCtrl {
     ID_BTN_VPN = 1010,
     ID_LBL_STATUS = 1011,
     ID_BTN_FIX_LOC = 1012,
+    ID_BTN_MODE_TOGGLE = 1013,
 };
 
 constexpr UINT_PTR kTimerPostScan = 101;
+constexpr UINT WM_WIFI_APPLY_MODE = WM_APP + 91;
 
 struct WlanApi {
     HMODULE mod = nullptr;
@@ -251,9 +253,17 @@ struct NetRow {
 struct WifiState {
     HINSTANCE hInst = nullptr;
     HWND hwnd = nullptr;
+    HWND lbl_wifi = nullptr;
     HWND lv_wifi = nullptr;
     HWND lv_adapters = nullptr;
     HWND lbl_status = nullptr;
+    HWND btn_scan = nullptr;
+    HWND btn_conn = nullptr;
+    HWND btn_disc = nullptr;
+    HWND btn_loc = nullptr;
+    HWND btn_mode = nullptr;
+    std::vector<HWND> adv_ctrls;
+    bool simple_mode = true;
     WlanApi wlan;
     bool wlan_ok = false;
     GUID primary_guid = {};
@@ -642,6 +652,44 @@ void disconnect_selected(WifiState* st) {
     SetWindowTextW(st->lbl_status, L"Disconnected wireless adapter via netsh.");
 }
 
+void apply_wifi_view_mode(WifiState* st, HWND hwnd) {
+    const int y0 = kProHeaderH;
+    for (HWND h : st->adv_ctrls) ShowWindow(h, st->simple_mode ? SW_HIDE : SW_SHOW);
+
+    if (st->simple_mode) {
+        SetWindowTextW(st->lbl_wifi, L"Available Wi-Fi Networks (double-click any network to connect):");
+        SetWindowPos(st->lv_wifi, nullptr, 14, y0 + 34, 712, 376, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        SetWindowTextW(st->btn_scan, L"Scan Wi-Fi");
+        SetWindowTextW(st->btn_conn, L"Connect");
+        SetWindowTextW(st->btn_loc,  L"Fix Win11 Wi-Fi Scan");
+        SetWindowTextW(st->btn_mode, L"Advanced >>");
+
+        SetWindowPos(st->btn_scan, nullptr, 14,  y0 + 422, 118, 30, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_conn, nullptr, 140, y0 + 422, 102, 30, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_disc, nullptr, 250, y0 + 422, 102, 30, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_loc,  nullptr, 360, y0 + 422, 174, 30, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_mode, nullptr, 586, y0 + 422, 140, 30, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->lbl_status, nullptr, 14, y0 + 464, 712, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+    } else {
+        SetWindowTextW(st->lbl_wifi, L"Available Wi-Fi Networks (WLANAPI + Saved Profiles + Automatic netsh Fallback):");
+        SetWindowPos(st->lv_wifi, nullptr, 14, y0 + 34, 712, 195, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        SetWindowTextW(st->btn_scan, L"Scan / Refresh");
+        SetWindowTextW(st->btn_conn, L"Connect...");
+        SetWindowTextW(st->btn_loc,  L"Fix Win11 Location Scan");
+        SetWindowTextW(st->btn_mode, L"Simple View <<");
+
+        SetWindowPos(st->btn_scan, nullptr, 14,  y0 + 236, 112, 27, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_conn, nullptr, 132, y0 + 236, 94,  27, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_disc, nullptr, 232, y0 + 236, 94,  27, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_loc,  nullptr, 562, y0 + 236, 164, 27, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_mode, nullptr, 626, y0 + 269, 100, 26, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->lbl_status, nullptr, 14, y0 + 474, 712, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    InvalidateRect(hwnd, nullptr, TRUE);
+}
+
 LRESULT CALLBACK wifi_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto* st = reinterpret_cast<WifiState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
@@ -653,7 +701,7 @@ LRESULT CALLBACK wifi_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             apply_app_icon(st->hInst, hwnd);
             st->wlan_ok = st->wlan.load();
 
-            CreateWindowExW(0, L"STATIC", L"Available Wi-Fi Networks (WLANAPI + Saved Profiles + Automatic netsh Fallback):",
+            st->lbl_wifi = CreateWindowExW(0, L"STATIC", L"Available Wi-Fi Networks (WLANAPI + Saved Profiles + Automatic netsh Fallback):",
                             WS_CHILD | WS_VISIBLE, 14, 12, 660, 20, hwnd, nullptr, st->hInst, nullptr);
             st->lv_wifi = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
@@ -665,30 +713,32 @@ LRESULT CALLBACK wifi_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             lv_add_column(st->lv_wifi, 3, L"Status", 215);
 
             // Row 1 buttons: Wi-Fi actions
-            HWND b_scan = CreateWindowExW(0, L"BUTTON", L"Scan / Refresh",       WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 14, 236, 112, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_SCAN), st->hInst, nullptr);
-            HWND b_conn = CreateWindowExW(0, L"BUTTON", L"Connect...",           WS_CHILD | WS_VISIBLE, 132, 236, 94, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_CONNECT), st->hInst, nullptr);
-            HWND b_disc = CreateWindowExW(0, L"BUTTON", L"Disconnect",           WS_CHILD | WS_VISIBLE, 232, 236, 94, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_DISCONNECT), st->hInst, nullptr);
+            st->btn_scan = CreateWindowExW(0, L"BUTTON", L"Scan / Refresh",       WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 14, 236, 112, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_SCAN), st->hInst, nullptr);
+            st->btn_conn = CreateWindowExW(0, L"BUTTON", L"Connect...",           WS_CHILD | WS_VISIBLE, 132, 236, 94, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_CONNECT), st->hInst, nullptr);
+            st->btn_disc = CreateWindowExW(0, L"BUTTON", L"Disconnect",           WS_CHILD | WS_VISIBLE, 232, 236, 94, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_DISCONNECT), st->hInst, nullptr);
             HWND b_new  = CreateWindowExW(0, L"BUTTON", L"New / Hidden SSID...", WS_CHILD | WS_VISIBLE, 332, 236, 142, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_NEW_PROFILE), st->hInst, nullptr);
             HWND b_fgt  = CreateWindowExW(0, L"BUTTON", L"Forget",               WS_CHILD | WS_VISIBLE, 480, 236, 76, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_FORGET), st->hInst, nullptr);
-            HWND b_loc  = CreateWindowExW(0, L"BUTTON", L"Fix Win11 Location Scan", WS_CHILD | WS_VISIBLE, 562, 236, 164, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_FIX_LOC), st->hInst, nullptr);
+            st->btn_loc  = CreateWindowExW(0, L"BUTTON", L"Fix Win11 Location Scan", WS_CHILD | WS_VISIBLE, 562, 236, 164, 27, hwnd, reinterpret_cast<HMENU>(ID_BTN_FIX_LOC), st->hInst, nullptr);
 
-            // Row 2 buttons: Classic CPL shortcuts
+            // Row 2 buttons: Classic CPL shortcuts + Mode toggle
             HWND b_ncpa  = CreateWindowExW(0, L"BUTTON", L"Network Adapters (ncpa.cpl)", WS_CHILD | WS_VISIBLE, 14, 269, 200, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_NCPA), st->hInst, nullptr);
             HWND b_proxy = CreateWindowExW(0, L"BUTTON", L"Internet Proxy (inetcpl.cpl)", WS_CHILD | WS_VISIBLE, 222, 269, 200, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_PROXY), st->hInst, nullptr);
             HWND b_vpn   = CreateWindowExW(0, L"BUTTON", L"VPN / Dial-up (rasphone)", WS_CHILD | WS_VISIBLE, 430, 269, 190, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_VPN), st->hInst, nullptr);
+            st->btn_mode = CreateWindowExW(0, L"BUTTON", L"Advanced >>", WS_CHILD | WS_VISIBLE, 626, 269, 100, 26, hwnd, reinterpret_cast<HMENU>(ID_BTN_MODE_TOGGLE), st->hInst, nullptr);
 
             HWND tip = create_tooltip(st->hInst, hwnd);
-            add_tooltip(tip, hwnd, b_scan,  L"Trigger a live Wi-Fi radio scan and refresh nearby SSIDs + IPv4 adapters.");
-            add_tooltip(tip, hwnd, b_conn,  L"Connect to the selected Wi-Fi network. Prompts for WPA2/WPA3 password if not saved yet.");
-            add_tooltip(tip, hwnd, b_disc,  L"Disconnect from the active Wi-Fi network on this adapter.");
+            add_tooltip(tip, hwnd, st->btn_scan, L"Trigger a live Wi-Fi radio scan and refresh nearby SSIDs.");
+            add_tooltip(tip, hwnd, st->btn_conn, L"Connect to the selected Wi-Fi network. Prompts for WPA2/WPA3 password if not saved yet.");
+            add_tooltip(tip, hwnd, st->btn_disc, L"Disconnect from the active Wi-Fi network on this adapter.");
             add_tooltip(tip, hwnd, b_new,   L"Manually enter a Wi-Fi name (SSID), security mode (Open/WPA2/WPA3), and password — works for hidden networks too.");
             add_tooltip(tip, hwnd, b_fgt,   L"Delete the saved Windows Wi-Fi profile and password for the selected network.");
-            add_tooltip(tip, hwnd, b_loc,   L"Windows 11 24H2+ blocks Wi-Fi network lists unless Desktop Location consent is Allowed. Click here to enable it and re-scan!");
+            add_tooltip(tip, hwnd, st->btn_loc, L"Windows 11 24H2+ blocks Wi-Fi network lists unless Desktop Location consent is Allowed. Click here to enable it and re-scan!");
             add_tooltip(tip, hwnd, b_ncpa,  L"Open classic Network Connections (ncpa.cpl) to edit static IP/DNS or enable/disable adapters.");
             add_tooltip(tip, hwnd, b_proxy, L"Open classic Internet Properties -> Connections tab to configure proxy servers.");
             add_tooltip(tip, hwnd, b_vpn,   L"Open the classic Windows VPN & Dial-up Phonebook (rasphone.exe).");
+            add_tooltip(tip, hwnd, st->btn_mode, L"Toggle between Beginner Simple View and Advanced Network Tools (Hidden SSID, Forget, ncpa.cpl, Proxy, VPN & IPv4 adapters).");
 
-            CreateWindowExW(0, L"STATIC", L"Network Interfaces && IPv4 Addresses (IPHLPAPI):",
+            HWND lbl_ad = CreateWindowExW(0, L"STATIC", L"Network Interfaces && IPv4 Addresses (IPHLPAPI):",
                             WS_CHILD | WS_VISIBLE, 14, 304, 420, 20, hwnd, nullptr, st->hInst, nullptr);
             st->lv_adapters = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL,
@@ -699,17 +749,24 @@ LRESULT CALLBACK wifi_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             lv_add_column(st->lv_adapters, 2, L"Link", 100);
             lv_add_column(st->lv_adapters, 3, L"IPv4 Address", 130);
 
+            st->adv_ctrls = {b_new, b_fgt, b_ncpa, b_proxy, b_vpn, lbl_ad, st->lv_adapters};
+
             st->lbl_status = CreateWindowExW(0, L"STATIC", L"Scanning Wi-Fi networks...",
                 WS_CHILD | WS_VISIBLE, 14, 474, 712, 24, hwnd, reinterpret_cast<HMENU>(ID_LBL_STATUS), st->hInst, nullptr);
 
             apply_font_to_children(hwnd, get_ui_font());
             UserConfig cfg = load_config_file(get_config_path_utf8());
+            st->simple_mode = cfg.simple_mode;
             apply_window_theme(hwnd, cfg.theme_mode);
             // Trigger active scan on open so fresh networks populate automatically
             refresh_wifi(st, true);
             refresh_adapters(st);
             return 0;
         }
+
+        case WM_WIFI_APPLY_MODE:
+            apply_wifi_view_mode(st, hwnd);
+            return 0;
 
         case WM_TIMER:
             if (wp == kTimerPostScan) {
@@ -732,6 +789,10 @@ LRESULT CALLBACK wifi_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 case ID_BTN_CONNECT:    connect_selected(st, hwnd); break;
                 case ID_BTN_DISCONNECT: disconnect_selected(st); refresh_wifi(st, false); break;
                 case ID_BTN_FIX_LOC:    enable_win11_location_for_wifi(hwnd, st); break;
+                case ID_BTN_MODE_TOGGLE:
+                    st->simple_mode = !st->simple_mode;
+                    apply_wifi_view_mode(st, hwnd);
+                    break;
                 case ID_BTN_NEW_PROFILE:
                     if (st->has_primary_guid) {
                         create_and_connect_profile(st, hwnd, st->primary_guid, L"", true, false);
@@ -833,6 +894,7 @@ int run_applet_wifi(HINSTANCE hInst, const std::wstring&) {
         L"Wi-Fi & Network Manager",
         L"Scan WLAN networks, fix Win11 Location blocks, manage WPA2/WPA3 profiles & adapters",
         false);
+    SendMessageW(hwnd, WM_WIFI_APPLY_MODE, 0, 0);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

@@ -1,6 +1,7 @@
 #ifdef _WIN32
 
 #include "w32b/applets.h"
+#include "w32b/config.h"
 #include "w32b/uwp_manager.h"
 #include "w32b/win32_ui.h"
 
@@ -31,9 +32,11 @@ enum UwpCtrl {
     ID_UWP_REFRESH = 9114,
     ID_UWP_LOG = 9115,
     ID_UWP_STATUS = 9116,
+    ID_UWP_MODE_TOGGLE = 9117,
 };
 
 constexpr UINT WM_UWP_WORK_DONE = WM_APP + 81;
+constexpr UINT WM_UWP_APPLY_MODE = WM_APP + 82;
 
 enum class UwpOp {
     Disable,
@@ -45,6 +48,7 @@ enum class UwpOp {
 struct UwpState {
     HINSTANCE hInst = nullptr;
     HWND hwnd = nullptr;
+    HWND lbl_top = nullptr;
     HWND lv = nullptr;
     HWND log_box = nullptr;
     HWND lbl_status = nullptr;
@@ -52,6 +56,10 @@ struct UwpState {
     HWND btn_rename = nullptr;
     HWND btn_remove = nullptr;
     HWND btn_restore = nullptr;
+    HWND btn_refresh = nullptr;
+    HWND btn_mode = nullptr;
+    std::vector<HWND> adv_ctrls;
+    bool simple_mode = true;
     bool is_admin = false;
     bool busy = false;
 
@@ -479,14 +487,21 @@ void reload_uwp_list(UwpState* st, bool preserve_checks) {
     std::vector<bool> old_chk(cat.size(), false);
     if (preserve_checks) {
         int n = ListView_GetItemCount(st->lv);
-        for (int i = 0; i < n && static_cast<size_t>(i) < cat.size(); ++i) {
-            old_chk[static_cast<size_t>(i)] = (ListView_GetCheckState(st->lv, i) != FALSE);
+        for (int i = 0; i < n; ++i) {
+            LVITEMW it = {};
+            it.mask = LVIF_PARAM;
+            it.iItem = i;
+            if (ListView_GetItem(st->lv, &it)) {
+                size_t idx = static_cast<size_t>(it.lParam);
+                if (idx < cat.size()) old_chk[idx] = (ListView_GetCheckState(st->lv, i) != FALSE);
+            }
         }
     }
 
     ListView_DeleteAllItems(st->lv);
     for (size_t i = 0; i < cat.size(); ++i) {
         const auto& c = cat[i];
+        if (st->simple_mode && c.tier != UwpSafetyTier::SafeBloat) continue;
         int row = lv_add_row(st->lv, {
             utf8_to_wide(c.display_name),
             utf8_to_wide(uwp_kind_name(c.kind)),
@@ -502,13 +517,70 @@ void reload_uwp_list(UwpState* st, bool preserve_checks) {
 
 void apply_preset(UwpState* st, int mode) {
     const auto& cat = uwp_catalog();
-    for (size_t i = 0; i < cat.size(); ++i) {
+    int n = ListView_GetItemCount(st->lv);
+    for (int row = 0; row < n; ++row) {
+        LVITEMW it = {};
+        it.mask = LVIF_PARAM;
+        it.iItem = row;
+        if (!ListView_GetItem(st->lv, &it)) continue;
+        size_t i = static_cast<size_t>(it.lParam);
+        if (i >= cat.size()) continue;
         bool check = false;
         if (mode == 1) check = (cat[i].tier == UwpSafetyTier::SafeBloat);
         else if (mode == 2) check = (cat[i].tier == UwpSafetyTier::SafeBloat || cat[i].tier == UwpSafetyTier::ReplacedByBridge);
         else if (mode == 3) check = true;
-        ListView_SetCheckState(st->lv, static_cast<int>(i), check ? TRUE : FALSE);
+        ListView_SetCheckState(st->lv, row, check ? TRUE : FALSE);
     }
+}
+
+void apply_uwp_view_mode(UwpState* st, HWND hwnd) {
+    const int y0 = kProHeaderH;
+    for (HWND h : st->adv_ctrls) ShowWindow(h, st->simple_mode ? SW_HIDE : SW_SHOW);
+
+    reload_uwp_list(st, false);
+    apply_preset(st, 1);
+
+    if (st->simple_mode) {
+        SetWindowTextW(st->lbl_top,
+            st->is_admin
+                ? L"Beginner Safe Mode — Only safe Windows bloat is shown below. Every change can be undone in 1 click."
+                : L"Beginner Safe Mode (Standard User) — Click 'Restart as Admin (UAC)' to safely disable checked bloat.");
+        SetWindowPos(st->lv, nullptr, 14, y0 + 42, 876, 444, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        SetWindowTextW(st->btn_disable, L"Disable Checked Bloat (Safe && Undoable)");
+        SetWindowTextW(st->btn_restore, L"Restore All Defaults");
+        SetWindowTextW(st->btn_refresh, L"Refresh");
+        SetWindowTextW(st->btn_mode,    L"Advanced >>");
+
+        SetWindowPos(st->btn_disable, nullptr, 14,  y0 + 498, 280, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_restore, nullptr, 306, y0 + 498, 178, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_refresh, nullptr, 496, y0 + 498, 100, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_mode,    nullptr, 738, y0 + 498, 152, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->lbl_status,  nullptr, 14,  y0 + 542, 876, 20, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        int shown = ListView_GetItemCount(st->lv);
+        std::wstring s = L"Showing " + std::to_wstring(shown) + L" safe bloat items (core Windows components hidden). Switch to Advanced >> for all 42.";
+        SetWindowTextW(st->lbl_status, s.c_str());
+    } else {
+        SetWindowTextW(st->lbl_top,
+            st->is_admin
+                ? L"Administrator Mode Active — Ready to Rename, Disable (IFEO/Services), Remove (Appx), or Restore UWP components."
+                : L"Standard User Mode — Modifying SystemApps, IFEO, Services, or AllUsers Appx requires Administrator privileges:");
+        SetWindowPos(st->lv, nullptr, 14, y0 + 76, 876, 286, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        SetWindowTextW(st->btn_disable, L"Disable Selected (IFEO && Services)");
+        SetWindowTextW(st->btn_restore, L"Restore All (1-Click Undo)");
+        SetWindowTextW(st->btn_refresh, L"Refresh");
+        SetWindowTextW(st->btn_mode,    L"Simple <<");
+
+        SetWindowPos(st->btn_refresh, nullptr, 696, y0 + 42,  92,  26, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_mode,    nullptr, 794, y0 + 42,  96,  26, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_disable, nullptr, 14,  y0 + 370, 224, 30, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_restore, nullptr, 677, y0 + 370, 213, 30, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->lbl_status,  nullptr, 14,  y0 + 548, 876, 20, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowTextW(st->lbl_status, L"Advanced View — All 42 Windows 8-11 UWP components cataloged.");
+    }
+    InvalidateRect(hwnd, nullptr, TRUE);
 }
 
 void start_uwp_op(UwpState* st, HWND hwnd, UwpOp op) {
@@ -518,11 +590,16 @@ void start_uwp_op(UwpState* st, HWND hwnd, UwpOp op) {
         int n = ListView_GetItemCount(st->lv);
         for (int i = 0; i < n; ++i) {
             if (ListView_GetCheckState(st->lv, i)) {
-                st->selected_indices.push_back(static_cast<size_t>(i));
+                LVITEMW it = {};
+                it.mask = LVIF_PARAM;
+                it.iItem = i;
+                if (ListView_GetItem(st->lv, &it)) {
+                    st->selected_indices.push_back(static_cast<size_t>(it.lParam));
+                }
             }
         }
         if (st->selected_indices.empty()) {
-            MessageBoxW(hwnd, L"Please check one or more UWP components (or click a Preset button) first.",
+            MessageBoxW(hwnd, L"Please check one or more UWP components first.",
                         L"UWP Component Manager", MB_OK | MB_ICONINFORMATION);
             return;
         }
@@ -564,7 +641,7 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             std::wstring banner = st->is_admin
                 ? L"Administrator Mode Active — Ready to Rename, Disable (IFEO/Services), Remove (Appx), or Restore UWP components."
                 : L"Standard User Mode — Modifying SystemApps, IFEO, Services, or AllUsers Appx requires Administrator privileges:";
-            HWND lbl_top = CreateWindowExW(0, L"STATIC", banner.c_str(),
+            st->lbl_top = CreateWindowExW(0, L"STATIC", banner.c_str(),
                 WS_CHILD | WS_VISIBLE, 14, 12, 690, 22, hwnd, nullptr, st->hInst, nullptr);
 
             if (!st->is_admin) {
@@ -575,7 +652,7 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     L"Relaunches the UWP Component Manager with Administrator permission (UAC prompt) so Rename, Disable, Remove, and Restore succeed.");
             }
 
-            // Presets row
+            // Presets row (Advanced) + Refresh / Mode toggle
             HWND p1 = CreateWindowExW(0, L"BUTTON", L"Preset: Safe Bloat Only", WS_CHILD | WS_VISIBLE,
                 14, 42, 165, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_PRESET_BLOAT), st->hInst, nullptr);
             HWND p2 = CreateWindowExW(0, L"BUTTON", L"Preset: Win32Bridge Replaced", WS_CHILD | WS_VISIBLE,
@@ -584,14 +661,17 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 395, 42, 185, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_PRESET_ALL), st->hInst, nullptr);
             HWND p4 = CreateWindowExW(0, L"BUTTON", L"Uncheck All", WS_CHILD | WS_VISIBLE,
                 588, 42, 100, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_UNCHECK_ALL), st->hInst, nullptr);
-            HWND p5 = CreateWindowExW(0, L"BUTTON", L"Refresh Status", WS_CHILD | WS_VISIBLE,
-                776, 42, 114, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_REFRESH), st->hInst, nullptr);
+            st->btn_refresh = CreateWindowExW(0, L"BUTTON", L"Refresh", WS_CHILD | WS_VISIBLE,
+                696, 42, 92, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_REFRESH), st->hInst, nullptr);
+            st->btn_mode = CreateWindowExW(0, L"BUTTON", L"Advanced >>", WS_CHILD | WS_VISIBLE,
+                794, 42, 96, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_MODE_TOGGLE), st->hInst, nullptr);
 
             add_tooltip(tip, hwnd, p1, L"Safest option for beginners: checks only telemetry, Widgets, Copilot, Tips, Bing, Xbox bloat, Clipchamp, and Solitaire.");
             add_tooltip(tip, hwnd, p2, L"Recommended: checks Safe Bloat PLUS UWP apps that Win32Bridge replaces (Settings, Defender UI, Store, Photos, Clock, Snipping Tool, Search).");
             add_tooltip(tip, hwnd, p3, L"Checks EVERY UWP component including ShellExperienceHost & StartMenuExperienceHost. Make sure Open-Shell or Win32Bridge Tray is ready first!");
             add_tooltip(tip, hwnd, p4, L"Clears all checkmarks.");
-            add_tooltip(tip, hwnd, p5, L"Re-scans SystemApps folders, IFEO registry keys, and Windows services.");
+            add_tooltip(tip, hwnd, st->btn_refresh, L"Re-scans SystemApps folders, IFEO registry keys, and Windows services.");
+            add_tooltip(tip, hwnd, st->btn_mode, L"Switch between Beginner Safe Mode (safe bloat only) and Advanced Mode (all 42 UWP components, Rename, Appx Purge & live log).");
 
             // Component ListView
             st->lv = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
@@ -623,24 +703,31 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             add_tooltip(tip, hwnd, st->btn_restore,
                 L"1-CLICK UNDO: Renames every *.w32b_disabled folder/exe back, removes all Win32Bridge IFEO blocks and policies, and restores original service start types.");
 
-            // Live Action Log
+            // Live Action Log (Advanced)
             st->log_box = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT",
                 L"Tip: Hover over any button above for a plain-English explanation.\r\n"
                 L"Start with 'Preset: Safe Bloat Only' + 'Disable Selected (IFEO & Services)' for a 100% reversible test.",
                 WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_HSCROLL,
                 14, 408, 876, 134, hwnd, reinterpret_cast<HMENU>(ID_UWP_LOG), st->hInst, nullptr);
 
+            st->adv_ctrls = {p1, p2, p3, p4, st->btn_rename, st->btn_remove, st->log_box};
+
             st->lbl_status = CreateWindowExW(0, L"STATIC", L"Ready — 42 Windows 8-11 UWP components cataloged.",
                 WS_CHILD | WS_VISIBLE, 14, 548, 876, 20, hwnd, reinterpret_cast<HMENU>(ID_UWP_STATUS), st->hInst, nullptr);
 
             apply_font_to_children(hwnd, get_ui_font());
-            SendMessageW(lbl_top, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
+            SendMessageW(st->lbl_top, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
             SendMessageW(st->log_box, WM_SETFONT, reinterpret_cast<WPARAM>(get_mono_font()), TRUE);
 
-            reload_uwp_list(st, false);
-            apply_preset(st, 1); // Default to safest beginner preset
+            UserConfig cfg = load_config_file(get_config_path_utf8());
+            st->simple_mode = cfg.simple_mode;
+            apply_window_theme(hwnd, cfg.theme_mode);
             return 0;
         }
+
+        case WM_UWP_APPLY_MODE:
+            apply_uwp_view_mode(st, hwnd);
+            return 0;
 
         case WM_UWP_WORK_DONE:
             st->busy = false;
@@ -650,7 +737,9 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             EnableWindow(st->btn_restore, TRUE);
             SetWindowTextW(st->log_box, st->worker_log.c_str());
             reload_uwp_list(st, true);
-            SetWindowTextW(st->lbl_status, L"Operation completed. Review log above.");
+            SetWindowTextW(st->lbl_status,
+                st->simple_mode ? L"Done! Changes applied safely (click 'Restore All Defaults' anytime to undo)."
+                                : L"Operation completed. Review log above.");
             return 0;
 
         case WM_COMMAND:
@@ -658,6 +747,10 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 case ID_UWP_ADMIN_BTN:
                     ShellExecuteW(hwnd, L"runas", get_exe_path().c_str(), L"--applet uwp", nullptr, SW_SHOWNORMAL);
                     DestroyWindow(hwnd);
+                    break;
+                case ID_UWP_MODE_TOGGLE:
+                    st->simple_mode = !st->simple_mode;
+                    apply_uwp_view_mode(st, hwnd);
                     break;
                 case ID_UWP_PRESET_BLOAT:  apply_preset(st, 1); break;
                 case ID_UWP_PRESET_BRIDGE: apply_preset(st, 2); break;
@@ -707,8 +800,9 @@ int run_applet_uwp_manager(HINSTANCE hInst, const std::wstring&) {
         CW_USEDEFAULT, CW_USEDEFAULT, 920, 616, nullptr, nullptr, hInst, &st);
     install_pro_chrome(hwnd, hInst,
         L"UWP Component Manager",
-        L"Rename (.w32b_disabled), Disable (IFEO/Services), Remove (Appx) or 1-Click Restore All",
+        L"Safely disable unwanted Windows bloat or switch to Advanced for all 42 UWP components",
         false);
+    SendMessageW(hwnd, WM_UWP_APPLY_MODE, 0, 0);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }
