@@ -86,7 +86,8 @@ int dispatch_applet_by_id(HINSTANCE hInst, const std::string& applet_id, const s
     if (id == "apps")                           return run_applet_bluetooth_apps(hInst, uri, 1);
     if (id == "uwp")                            return run_applet_uwp_manager(hInst, uri);
     if (id == "tweaks")                         return run_applet_tweaks_shells(hInst, uri, 0);
-    if (id == "shells")                         return run_applet_tweaks_shells(hInst, uri, 1);
+    if (id == "fixes" || id == "annoyances")    return run_applet_tweaks_shells(hInst, uri, 1);
+    if (id == "shells")                         return run_applet_tweaks_shells(hInst, uri, 2);
     if (id == "defaultapps")                    return run_applet_default_apps(hInst, uri);
     if (id == "flyout-net")                     return run_flyout_network(hInst, uri);
     if (id == "flyout-controls")                return run_flyout_quickcontrols(hInst, uri);

@@ -7,6 +7,7 @@
 namespace w32b {
 
 struct ShellTweakState {
+    // Classic Explorer & Win10/11 UI Tweaks
     bool classic_context_menu = false;
     bool show_file_extensions = true;
     bool show_hidden_files = false;
@@ -15,6 +16,16 @@ struct ShellTweakState {
     bool disable_bing_start_search = false;
     bool show_clock_seconds = false;
     bool disable_aero_shake = false;
+
+    // Windows 11 Annoyances & Compatibility Fixes (100% Reversible)
+    bool disable_ucpd_driver = false;         // ucpd.sys (User Choice Protection Driver) + UCPD velocity task
+    bool fix_win11_smb_sharing = false;       // 24H2 SMB guest auth, signing relaxation, LinkedConnections, discovery
+    bool disable_open_file_warning = false;   // SaveZoneInformation=1, LowRiskFileTypes, Intranet Zone 1806=0
+    bool disable_win11_ads_tips = false;      // ContentDeliveryManager ads/tips/suggested apps + SCOOBE finish-setup nag
+    bool disable_telemetry_nags = false;      // AllowTelemetry=0, AdvertisingInfo=0, TailoredExperiences=0
+    bool disable_smartscreen_nag = false;     // Explorer SmartScreenEnabled=Off + EnableSmartScreen=0 (Advanced)
+    bool disable_wu_driver_updates = false;   // ExcludeWUDriversInQualityUpdate=1 (Advanced)
+    bool disable_fast_startup = false;        // HiberbootEnabled=0 (Advanced)
 };
 
 struct PortableProfile {

@@ -34,6 +34,14 @@ std::string serialize_portable_profile(const PortableProfile& prof) {
     oss << "disable_bing_start_search=" << (prof.tweaks.disable_bing_start_search ? "1" : "0") << "\n";
     oss << "show_clock_seconds=" << (prof.tweaks.show_clock_seconds ? "1" : "0") << "\n";
     oss << "disable_aero_shake=" << (prof.tweaks.disable_aero_shake ? "1" : "0") << "\n";
+    oss << "disable_ucpd_driver=" << (prof.tweaks.disable_ucpd_driver ? "1" : "0") << "\n";
+    oss << "fix_win11_smb_sharing=" << (prof.tweaks.fix_win11_smb_sharing ? "1" : "0") << "\n";
+    oss << "disable_open_file_warning=" << (prof.tweaks.disable_open_file_warning ? "1" : "0") << "\n";
+    oss << "disable_win11_ads_tips=" << (prof.tweaks.disable_win11_ads_tips ? "1" : "0") << "\n";
+    oss << "disable_telemetry_nags=" << (prof.tweaks.disable_telemetry_nags ? "1" : "0") << "\n";
+    oss << "disable_smartscreen_nag=" << (prof.tweaks.disable_smartscreen_nag ? "1" : "0") << "\n";
+    oss << "disable_wu_driver_updates=" << (prof.tweaks.disable_wu_driver_updates ? "1" : "0") << "\n";
+    oss << "disable_fast_startup=" << (prof.tweaks.disable_fast_startup ? "1" : "0") << "\n";
     oss << "\n[UwpDisabled]\n";
     for (const auto& id : prof.disabled_uwp_ids) {
         if (!id.empty()) oss << id << "=1\n";
@@ -68,6 +76,14 @@ PortableProfile parse_portable_profile(const std::string& text) {
             else if (k == "disable_bing_start_search") prof.tweaks.disable_bing_start_search = to_bool(v, false);
             else if (k == "show_clock_seconds") prof.tweaks.show_clock_seconds = to_bool(v, false);
             else if (k == "disable_aero_shake") prof.tweaks.disable_aero_shake = to_bool(v, false);
+            else if (k == "disable_ucpd_driver") prof.tweaks.disable_ucpd_driver = to_bool(v, false);
+            else if (k == "fix_win11_smb_sharing") prof.tweaks.fix_win11_smb_sharing = to_bool(v, false);
+            else if (k == "disable_open_file_warning") prof.tweaks.disable_open_file_warning = to_bool(v, false);
+            else if (k == "disable_win11_ads_tips") prof.tweaks.disable_win11_ads_tips = to_bool(v, false);
+            else if (k == "disable_telemetry_nags") prof.tweaks.disable_telemetry_nags = to_bool(v, false);
+            else if (k == "disable_smartscreen_nag") prof.tweaks.disable_smartscreen_nag = to_bool(v, false);
+            else if (k == "disable_wu_driver_updates") prof.tweaks.disable_wu_driver_updates = to_bool(v, false);
+            else if (k == "disable_fast_startup") prof.tweaks.disable_fast_startup = to_bool(v, false);
         } else if (section == "uwpdisabled") {
             if (!k.empty() && to_bool(v, false)) {
                 prof.disabled_uwp_ids.push_back(k);

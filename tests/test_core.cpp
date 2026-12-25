@@ -309,6 +309,30 @@ static void test_shells_and_portable_profile() {
     CHECK(back.tweaks.disable_recall_ai == true);
     CHECK(back.tweaks.show_clock_seconds == true);
     CHECK(back.disabled_uwp_ids.size() == 3);
+
+    // Win11 Annoyances & Fixes round-trip (ucpd.sys, 24H2 SMB sharing, Open File warning, etc.)
+    w32b::PortableProfile w11;
+    w11.tweaks.disable_ucpd_driver = true;
+    w11.tweaks.fix_win11_smb_sharing = true;
+    w11.tweaks.disable_open_file_warning = true;
+    w11.tweaks.disable_win11_ads_tips = true;
+    w11.tweaks.disable_telemetry_nags = true;
+    w11.tweaks.disable_smartscreen_nag = true;
+    w11.tweaks.disable_wu_driver_updates = true;
+    w11.tweaks.disable_fast_startup = true;
+    std::string w11_txt = w32b::serialize_portable_profile(w11);
+    CHECK(w11_txt.find("disable_ucpd_driver=1") != std::string::npos);
+    CHECK(w11_txt.find("fix_win11_smb_sharing=1") != std::string::npos);
+    CHECK(w11_txt.find("disable_open_file_warning=1") != std::string::npos);
+    w32b::PortableProfile w11_back = w32b::parse_portable_profile(w11_txt);
+    CHECK(w11_back.tweaks.disable_ucpd_driver == true);
+    CHECK(w11_back.tweaks.fix_win11_smb_sharing == true);
+    CHECK(w11_back.tweaks.disable_open_file_warning == true);
+    CHECK(w11_back.tweaks.disable_win11_ads_tips == true);
+    CHECK(w11_back.tweaks.disable_telemetry_nags == true);
+    CHECK(w11_back.tweaks.disable_smartscreen_nag == true);
+    CHECK(w11_back.tweaks.disable_wu_driver_updates == true);
+    CHECK(w11_back.tweaks.disable_fast_startup == true);
 }
 
 static void test_netsh_wifi_parsers_and_simple_mode() {
