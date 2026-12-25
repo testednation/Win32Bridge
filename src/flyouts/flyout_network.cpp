@@ -301,7 +301,7 @@ LRESULT CALLBACK nf_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->hwnd = hwnd;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
-            HWND title = CreateWindowExW(0, L"STATIC", L"Available Wi-Fi Networks (Win32)",
+            HWND title = CreateWindowExW(0, L"STATIC", L"Select a network or click Scan (Esc closes):",
                 WS_CHILD | WS_VISIBLE, 12, 10, 240, 20, hwnd, nullptr, st->hInst, nullptr);
             CreateWindowExW(0, L"BUTTON", L"Scan", WS_CHILD | WS_VISIBLE,
                 258, 6, 48, 22, hwnd, reinterpret_cast<HMENU>(ID_NF_SCAN), st->hInst, nullptr);
@@ -399,6 +399,8 @@ int run_flyout_network(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = nf_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_NetFlyout";
@@ -410,7 +412,8 @@ int run_flyout_network(HINSTANCE hInst, const std::wstring&) {
         wc.lpszClassName, L"Available Networks",
         WS_POPUP | WS_BORDER,
         0, 0, 348, 312, nullptr, nullptr, hInst, &st);
-    position_bottom_right_flyout(hwnd, 348, 312);
+    install_pro_chrome(hwnd, hInst, L"Available Wi-Fi Networks", L"", true);
+    position_bottom_right_flyout(hwnd, 348, 312 + kCompactHeaderH);
     return run_window_loop(hwnd);
 }
 

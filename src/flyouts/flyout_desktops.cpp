@@ -287,6 +287,8 @@ int run_flyout_desktops(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = desk_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_DesktopsFlyout";
@@ -298,6 +300,10 @@ int run_flyout_desktops(HINSTANCE hInst, const std::wstring&) {
         wc.lpszClassName, L"Win32Bridge — Virtual Desktops & Window Switcher (Ctrl+Alt+T)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
         CW_USEDEFAULT, CW_USEDEFAULT, 642, 438, nullptr, nullptr, hInst, &st);
+    install_pro_chrome(hwnd, hInst,
+        L"Virtual Desktops & Window Switcher",
+        L"Filter open desktop windows, switch focus or navigate Windows Virtual Desktops",
+        false);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

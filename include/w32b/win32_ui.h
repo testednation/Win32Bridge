@@ -55,6 +55,42 @@ bool launch_sibling_exe(const std::wstring& exe_name, const std::wstring& args);
 HICON get_app_icon(HINSTANCE hInst, bool small_icon = false);
 void apply_app_icon(HINSTANCE hInst, HWND hwnd);
 
+// ============================================================================
+// Shared Professional Win32 Design System (Zero External Dependencies)
+// ============================================================================
+constexpr int kProHeaderH     = 58;
+constexpr int kCompactHeaderH = 38;
+
+constexpr COLORREF kColNavy        = RGB(19, 41, 75);
+constexpr COLORREF kColNavyHover   = RGB(32, 63, 110);
+constexpr COLORREF kColGold        = RGB(218, 168, 54);
+constexpr COLORREF kColCanvas      = RGB(244, 247, 251);
+constexpr COLORREF kColSurface     = RGB(255, 255, 255);
+constexpr COLORREF kColFooter      = RGB(234, 239, 246);
+constexpr COLORREF kColBorder      = RGB(206, 217, 232);
+constexpr COLORREF kColTextPrimary = RGB(22, 32, 48);
+constexpr COLORREF kColTextMuted   = RGB(86, 100, 120);
+
+HBRUSH get_canvas_brush();
+HBRUSH get_surface_brush();
+HFONT get_header_title_font();
+HFONT get_header_sub_font();
+HFONT get_section_font();
+
+// Apply modern Explorer visual style + double-buffering to any ListView (XP-safe)
+void style_modern_listview(HWND lv, bool classic_mode = false);
+
+// Draw a crisp rounded professional button (for header pills, primary actions, and flat-modern tiles)
+void draw_pro_button(const DRAWITEMSTRUCT* dis, COLORREF fill, COLORREF border,
+                     COLORREF text_col, int radius = 8, HFONT font = nullptr,
+                     COLORREF left_accent = CLR_INVALID);
+
+// Install unified Navy+Gold header banner, icon, cool-alabaster canvas, and Explorer ListView styling
+// onto any Win32Bridge applet, flyout, or inbox app window (shifts direct child controls down cleanly).
+void install_pro_chrome(HWND hwnd, HINSTANCE hInst,
+                        const wchar_t* title, const wchar_t* subtitle,
+                        bool compact_flyout = false);
+
 // Resolve user's real default Win32 web browser (skipping Edge if another is available,
 // or respecting custom_browser override) and open an http(s) URL.
 bool launch_default_browser(const std::wstring& url, const std::wstring& custom_browser = L"");

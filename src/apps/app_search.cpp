@@ -315,6 +315,8 @@ int run_app_search(HINSTANCE hInst, const std::wstring& uri_str) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = search_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_SearchApp";
@@ -337,6 +339,10 @@ int run_app_search(HINSTANCE hInst, const std::wstring& uri_str) {
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Safe Local File Search (NTFS MFT + Folder)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 738, 504, nullptr, nullptr, hInst, &st);
+    install_pro_chrome(hwnd, hInst,
+        L"Safe Local & NTFS MFT Search",
+        L"Fast local filename search with remote SMB/UNC search-ms: phishing blocked",
+        false);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

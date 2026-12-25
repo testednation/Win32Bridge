@@ -169,7 +169,7 @@ LRESULT CALLBACK qc_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st = reinterpret_cast<QcState*>(cs->lpCreateParams);
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
-            HWND title = CreateWindowExW(0, L"STATIC", L"Quick Controls && Notifications (Win32)",
+            HWND title = CreateWindowExW(0, L"STATIC", L"Quick actions && Win32 alerts (Esc closes):",
                 WS_CHILD | WS_VISIBLE, 12, 10, 300, 20, hwnd, nullptr, st->hInst, nullptr);
             CreateWindowExW(0, L"BUTTON", L"X", WS_CHILD | WS_VISIBLE,
                 348, 6, 26, 22, hwnd, reinterpret_cast<HMENU>(ID_QC_CLOSE), st->hInst, nullptr);
@@ -304,6 +304,8 @@ int run_flyout_quickcontrols(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = qc_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_QuickControls";
@@ -315,7 +317,8 @@ int run_flyout_quickcontrols(HINSTANCE hInst, const std::wstring&) {
         wc.lpszClassName, L"Quick Controls",
         WS_POPUP | WS_BORDER,
         0, 0, 388, 374, nullptr, nullptr, hInst, &st);
-    position_bottom_right_flyout(hwnd, 388, 374);
+    install_pro_chrome(hwnd, hInst, L"Quick Controls & Notifications", L"", true);
+    position_bottom_right_flyout(hwnd, 388, 374 + kCompactHeaderH);
     return run_window_loop(hwnd);
 }
 

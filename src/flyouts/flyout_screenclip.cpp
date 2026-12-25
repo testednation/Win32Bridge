@@ -371,13 +371,27 @@ LRESULT CALLBACK annot_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
 
+        case WM_CTLCOLORSTATIC: {
+            HDC dc = reinterpret_cast<HDC>(wp);
+            static HBRUSH s_navy_br = CreateSolidBrush(kColNavy);
+            SetTextColor(dc, RGB(236, 243, 255));
+            SetBkColor(dc, kColNavy);
+            return reinterpret_cast<LRESULT>(s_navy_br);
+        }
+
         case WM_PAINT: {
             PAINTSTRUCT ps = {};
             HDC dc = BeginPaint(hwnd, &ps);
             RECT cr = {};
             GetClientRect(hwnd, &cr);
             RECT bar = {0, 0, cr.right, kToolbarH};
-            FillRect(dc, &bar, reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1));
+            HBRUSH navy = CreateSolidBrush(kColNavy);
+            FillRect(dc, &bar, navy);
+            DeleteObject(navy);
+            RECT gold = {0, kToolbarH - 2, cr.right, kToolbarH};
+            HBRUSH gbr = CreateSolidBrush(kColGold);
+            FillRect(dc, &gold, gbr);
+            DeleteObject(gbr);
 
             HDC src_dc = CreateCompatibleDC(dc);
             HGDIOBJ old = SelectObject(src_dc, st->base_bmp);
@@ -407,8 +421,10 @@ void launch_annotation_editor(HINSTANCE hInst, HBITMAP crop_bmp, int w, int h) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = annot_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_CROSS);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_APPWORKSPACE + 1);
+    wc.hbrBackground = get_canvas_brush();
     wc.lpszClassName = L"W32B_ScreenClipAnnot";
     RegisterClassExW(&wc);
 
@@ -426,6 +442,7 @@ void launch_annotation_editor(HINSTANCE hInst, HBITMAP crop_bmp, int w, int h) {
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge ScreenClip — Annotate & Save",
         WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT, CW_USEDEFAULT, win_w, win_h, nullptr, nullptr, hInst, &st);
+    apply_app_icon(hInst, hwnd);
     center_window(hwnd);
     run_window_loop(hwnd);
 }

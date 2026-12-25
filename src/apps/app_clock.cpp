@@ -265,6 +265,8 @@ int run_app_clock(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = clock_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_ClockApp";
@@ -275,6 +277,10 @@ int run_app_clock(HINSTANCE hInst, const std::wstring&) {
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Clock, Stopwatch & Timer",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 578, 374, nullptr, nullptr, hInst, &st);
+    install_pro_chrome(hwnd, hInst,
+        L"Clock, Stopwatch & Timer",
+        L"High-precision lap stopwatch, countdown alarm timer & Local/UTC/World clock",
+        false);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

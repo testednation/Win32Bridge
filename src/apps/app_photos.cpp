@@ -276,11 +276,30 @@ LRESULT CALLBACK photo_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             HDC dc = BeginPaint(hwnd, &ps);
             RECT cr = {};
             GetClientRect(hwnd, &cr);
-            const int top_bar = 38;
+            const int top_bar = 40;
 
-            // Dark canvas below toolbar
+            // Deep-navy toolbar + 2px gold accent strip
+            RECT bar = {0, 0, cr.right, top_bar};
+            HBRUSH navy = CreateSolidBrush(kColNavy);
+            FillRect(dc, &bar, navy);
+            DeleteObject(navy);
+            RECT gold = {0, top_bar - 2, cr.right, top_bar};
+            HBRUSH gbr = CreateSolidBrush(kColGold);
+            FillRect(dc, &gold, gbr);
+            DeleteObject(gbr);
+
+            if (cr.right > 620) {
+                SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, RGB(188, 206, 232));
+                SelectObject(dc, get_header_sub_font());
+                RECT brand = {528, 0, cr.right - 12, top_bar - 2};
+                DrawTextW(dc, L"Win32Bridge Photo Viewer", -1, &brand,
+                          DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            }
+
+            // Dark slate canvas below toolbar
             RECT canvas = {0, top_bar, cr.right, cr.bottom};
-            HBRUSH bg = CreateSolidBrush(RGB(28, 28, 30));
+            HBRUSH bg = CreateSolidBrush(RGB(20, 24, 32));
             FillRect(dc, &canvas, bg);
             DeleteObject(bg);
 
@@ -305,7 +324,7 @@ LRESULT CALLBACK photo_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 DeleteDC(mem);
             } else {
                 SetBkMode(dc, TRANSPARENT);
-                SetTextColor(dc, RGB(180, 180, 180));
+                SetTextColor(dc, RGB(192, 204, 222));
                 SelectObject(dc, get_ui_font());
                 DrawTextW(dc, L"Click 'Open...' to view an image (PNG, JPG, BMP, GIF, TIFF, WebP).\nKeys: Left/Right = Next/Prev  |  +/- = Zoom  |  0 = Fit  |  R = Rotate",
                           -1, &canvas, DT_CENTER | DT_VCENTER);
@@ -329,8 +348,10 @@ int run_app_photos(HINSTANCE hInst, const std::wstring& uri_str) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = photo_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    wc.hbrBackground = get_canvas_brush();
     wc.lpszClassName = L"W32B_PhotoApp";
     RegisterClassExW(&wc);
 
@@ -347,6 +368,7 @@ int run_app_photos(HINSTANCE hInst, const std::wstring& uri_str) {
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Native WIC Photo Viewer",
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 900, 640,
         nullptr, nullptr, hInst, &st);
+    apply_app_icon(hInst, hwnd);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

@@ -33,7 +33,7 @@ LRESULT CALLBACK proj_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
             HINSTANCE hInst = cs->hInstance;
 
-            HWND title = CreateWindowExW(0, L"STATIC", L"Project Display (Win32 CCD API)",
+            HWND title = CreateWindowExW(0, L"STATIC", L"Press 1-4 or click a display mode:",
                 WS_CHILD | WS_VISIBLE, 14, 10, 230, 20, hwnd, nullptr, hInst, nullptr);
             CreateWindowExW(0, L"BUTTON", L"X", WS_CHILD | WS_VISIBLE,
                 258, 6, 26, 22, hwnd, reinterpret_cast<HMENU>(ID_P_CLOSE), hInst, nullptr);
@@ -84,6 +84,8 @@ int run_flyout_projection(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = proj_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_ProjFlyout";
@@ -93,7 +95,8 @@ int run_flyout_projection(HINSTANCE hInst, const std::wstring&) {
         wc.lpszClassName, L"Project",
         WS_POPUP | WS_BORDER,
         0, 0, 298, 222, nullptr, nullptr, hInst, nullptr);
-    position_bottom_right_flyout(hwnd, 298, 222);
+    install_pro_chrome(hwnd, hInst, L"Display Projection", L"", true);
+    position_bottom_right_flyout(hwnd, 298, 222 + kCompactHeaderH);
     return run_window_loop(hwnd);
 }
 

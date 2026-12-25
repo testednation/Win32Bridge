@@ -731,6 +731,348 @@ bool clear_notification_log() {
     return true;
 }
 
+HBRUSH get_canvas_brush() {
+    static HBRUSH s_br = CreateSolidBrush(kColCanvas);
+    return s_br;
+}
+
+HBRUSH get_surface_brush() {
+    static HBRUSH s_br = CreateSolidBrush(kColSurface);
+    return s_br;
+}
+
+HFONT get_header_title_font() {
+    static HFONT s_f = nullptr;
+    if (!s_f) {
+        s_f = CreateFontW(-18, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                          DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+        if (!s_f) s_f = get_ui_bold_font();
+    }
+    return s_f;
+}
+
+HFONT get_header_sub_font() {
+    static HFONT s_f = nullptr;
+    if (!s_f) {
+        s_f = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                          DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+        if (!s_f) s_f = get_ui_font();
+    }
+    return s_f;
+}
+
+HFONT get_section_font() {
+    static HFONT s_f = nullptr;
+    if (!s_f) {
+        s_f = CreateFontW(-13, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                          DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+        if (!s_f) s_f = get_ui_bold_font();
+    }
+    return s_f;
+}
+
+void style_modern_listview(HWND lv, bool classic_mode) {
+    if (!lv) return;
+    DWORD ex = ListView_GetExtendedListViewStyle(lv);
+    ex &= ~static_cast<DWORD>(LVS_EX_GRIDLINES);
+    ex |= LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP;
+    ListView_SetExtendedListViewStyle(lv, ex);
+    if (!classic_mode) {
+        HMODULE ux = LoadLibraryW(L"uxtheme.dll");
+        if (ux) {
+            using SetWinThemeFn = HRESULT(WINAPI*)(HWND, LPCWSTR, LPCWSTR);
+            auto fn = reinterpret_cast<SetWinThemeFn>(GetProcAddress(ux, "SetWindowTheme"));
+            if (fn) fn(lv, L"Explorer", nullptr);
+            FreeLibrary(ux);
+        }
+    }
+}
+
+void draw_pro_button(const DRAWITEMSTRUCT* dis, COLORREF fill, COLORREF border,
+                     COLORREF text_col, int radius, HFONT font, COLORREF left_accent) {
+    if (!dis) return;
+    HDC dc = dis->hDC;
+    RECT r = dis->rcItem;
+    bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+    bool focused = (dis->itemState & ODS_FOCUS) != 0;
+    bool disabled = (dis->itemState & ODS_DISABLED) != 0;
+
+    // Darken slightly when pressed
+    auto darken = [](COLORREF c, int delta) -> COLORREF {
+        int rr = std::max(0, static_cast<int>(GetRValue(c)) - delta);
+        int gg = std::max(0, static_cast<int>(GetGValue(c)) - delta);
+        int bb = std::max(0, static_cast<int>(GetBValue(c)) - delta);
+        return RGB(rr, gg, bb);
+    };
+
+    COLORREF use_fill = disabled ? RGB(230, 234, 240) : (pressed ? darken(fill, 16) : fill);
+    COLORREF use_bdr  = focused ? kColGold : (disabled ? RGB(200, 206, 216) : border);
+    COLORREF use_txt  = disabled ? RGB(145, 154, 168) : text_col;
+
+    RECT cr = r;
+    if (pressed) OffsetRect(&cr, 0, 1);
+
+    HBRUSH br = CreateSolidBrush(use_fill);
+    HPEN pen = CreatePen(PS_SOLID, focused ? 2 : 1, use_bdr);
+    HGDIOBJ old_br = SelectObject(dc, br);
+    HGDIOBJ old_pen = SelectObject(dc, pen);
+    RoundRect(dc, cr.left, cr.top, cr.right, cr.bottom, radius, radius);
+    SelectObject(dc, old_br);
+    SelectObject(dc, old_pen);
+    DeleteObject(br);
+    DeleteObject(pen);
+
+    if (left_accent != CLR_INVALID && !disabled) {
+        RECT bar = {cr.left + 1, cr.top + 6, cr.left + 5, cr.bottom - 6};
+        HBRUSH abr = CreateSolidBrush(left_accent);
+        FillRect(dc, &bar, abr);
+        DeleteObject(abr);
+    }
+
+    wchar_t text[256] = {};
+    GetWindowTextW(dis->hwndItem, text, 255);
+    // Unescape Win32 && mnemonics into literal & for clean DrawText with DT_NOPREFIX
+    std::wstring clean;
+    for (size_t i = 0; text[i]; ++i) {
+        if (text[i] == L'&' && text[i + 1] == L'&') {
+            clean.push_back(L'&');
+            ++i;
+        } else {
+            clean.push_back(text[i]);
+        }
+    }
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, use_txt);
+    HGDIOBJ old_f = SelectObject(dc, font ? font : get_ui_font());
+    RECT tr = cr;
+    if (left_accent != CLR_INVALID) tr.left += 10;
+    tr.right -= 6;
+    DrawTextW(dc, clean.c_str(), -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, old_f);
+}
+
+namespace {
+
+static const wchar_t* kProChromeProp = L"W32B_PRO_CHROME";
+
+struct ProChromeData {
+    WNDPROC orig_proc = nullptr;
+    HINSTANCE hInst = nullptr;
+    HICON icon = nullptr;
+    std::wstring title;
+    std::wstring subtitle;
+    int header_h = kProHeaderH;
+    bool compact = false;
+    bool classic_mode = false;
+    HWND tab_hwnd = nullptr;
+};
+
+struct ShiftCtx {
+    HWND parent = nullptr;
+    int dy = 0;
+    bool classic_mode = false;
+    HWND tab_hwnd = nullptr;
+};
+
+bool is_ctrl_inside_tab(HWND tab_hwnd, HWND ctrl) {
+    if (!tab_hwnd || !ctrl || !IsWindowVisible(tab_hwnd)) return false;
+    RECT tr = {};
+    RECT cr = {};
+    GetWindowRect(tab_hwnd, &tr);
+    GetWindowRect(ctrl, &cr);
+    tr.top += 22;
+    POINT mid = {(cr.left + cr.right) / 2, (cr.top + cr.bottom) / 2};
+    return PtInRect(&tr, mid) != FALSE;
+}
+
+BOOL CALLBACK enum_shift_and_style(HWND child, LPARAM lp) {
+    auto* ctx = reinterpret_cast<ShiftCtx*>(lp);
+    if (GetParent(child) != ctx->parent) return TRUE;
+
+    wchar_t cls[64] = {};
+    GetClassNameW(child, cls, 63);
+
+    // Keep standard StatusBar anchored at bottom
+    if (_wcsicmp(cls, STATUSCLASSNAMEW) == 0) {
+        SendMessageW(child, WM_SIZE, 0, 0);
+        return TRUE;
+    }
+    if (_wcsicmp(cls, WC_TABCONTROLW) == 0) {
+        ctx->tab_hwnd = child;
+    }
+    if (_wcsicmp(cls, WC_LISTVIEWW) == 0) {
+        style_modern_listview(child, ctx->classic_mode);
+    }
+
+    RECT r = {};
+    GetWindowRect(child, &r);
+    POINT pt = {r.left, r.top};
+    ScreenToClient(ctx->parent, &pt);
+    SetWindowPos(child, nullptr, pt.x, pt.y + ctx->dy, 0, 0,
+                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    return TRUE;
+}
+
+LRESULT CALLBACK pro_chrome_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* d = reinterpret_cast<ProChromeData*>(GetPropW(hwnd, kProChromeProp));
+    if (!d || !d->orig_proc) return DefWindowProcW(hwnd, msg, wp, lp);
+
+    switch (msg) {
+        case WM_ERASEBKGND: {
+            HDC dc = reinterpret_cast<HDC>(wp);
+            RECT cr = {};
+            GetClientRect(hwnd, &cr);
+
+            // Header navy band
+            RECT hdr = {0, 0, cr.right, d->header_h - 2};
+            HBRUSH nbr = CreateSolidBrush(kColNavy);
+            FillRect(dc, &hdr, nbr);
+            DeleteObject(nbr);
+
+            // Signature gold accent hairline
+            RECT gold = {0, d->header_h - 2, cr.right, d->header_h};
+            HBRUSH gbr = CreateSolidBrush(kColGold);
+            FillRect(dc, &gold, gbr);
+            DeleteObject(gbr);
+
+            // Cool alabaster body surface
+            RECT body = {0, d->header_h, cr.right, cr.bottom};
+            FillRect(dc, &body, get_canvas_brush());
+
+            // Subtle header icon + title + subtitle directly on background
+            int icon_sz = d->compact ? 22 : 34;
+            int icon_x = d->compact ? 10 : 14;
+            int icon_y = (d->header_h - 2 - icon_sz) / 2;
+            if (d->icon) {
+                DrawIconEx(dc, icon_x, icon_y, d->icon, icon_sz, icon_sz, 0, nullptr, DI_NORMAL);
+            }
+
+            SetBkMode(dc, TRANSPARENT);
+            int text_x = icon_x + icon_sz + 10;
+            if (d->compact) {
+                RECT tr = {text_x, 0, cr.right - 10, d->header_h - 2};
+                SetTextColor(dc, RGB(255, 255, 255));
+                HGDIOBJ old_f = SelectObject(dc, get_ui_bold_font());
+                DrawTextW(dc, d->title.c_str(), -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                SelectObject(dc, old_f);
+            } else {
+                RECT tr = {text_x, 8, cr.right - 14, 32};
+                SetTextColor(dc, RGB(255, 255, 255));
+                HGDIOBJ old_f = SelectObject(dc, get_header_title_font());
+                DrawTextW(dc, d->title.c_str(), -1, &tr, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
+
+                if (!d->subtitle.empty()) {
+                    RECT sr = {text_x, 33, cr.right - 14, 52};
+                    SetTextColor(dc, RGB(192, 216, 246));
+                    SelectObject(dc, get_header_sub_font());
+                    DrawTextW(dc, d->subtitle.c_str(), -1, &sr, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
+                }
+                SelectObject(dc, old_f);
+            }
+            return 1;
+        }
+
+        case WM_CTLCOLORSTATIC: {
+            HDC dc = reinterpret_cast<HDC>(wp);
+            HWND ctrl = reinterpret_cast<HWND>(lp);
+            if (!d->classic_mode && is_ctrl_inside_tab(d->tab_hwnd, ctrl)) {
+                SetBkColor(dc, kColSurface);
+                SetTextColor(dc, kColTextPrimary);
+                return reinterpret_cast<LRESULT>(get_surface_brush());
+            }
+            SetBkColor(dc, kColCanvas);
+            SetTextColor(dc, kColTextPrimary);
+            return reinterpret_cast<LRESULT>(get_canvas_brush());
+        }
+
+        case WM_CTLCOLORBTN: {
+            HDC dc = reinterpret_cast<HDC>(wp);
+            HWND ctrl = reinterpret_cast<HWND>(lp);
+            if (!d->classic_mode && is_ctrl_inside_tab(d->tab_hwnd, ctrl)) {
+                SetBkColor(dc, kColSurface);
+                return reinterpret_cast<LRESULT>(get_surface_brush());
+            }
+            SetBkColor(dc, kColCanvas);
+            return reinterpret_cast<LRESULT>(get_canvas_brush());
+        }
+
+        case WM_SIZE:
+            InvalidateRect(hwnd, nullptr, TRUE);
+            break;
+
+        case WM_NCDESTROY: {
+            WNDPROC orig = d->orig_proc;
+            RemovePropW(hwnd, kProChromeProp);
+            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(orig));
+            delete d;
+            return CallWindowProcW(orig, hwnd, msg, wp, lp);
+        }
+    }
+    return CallWindowProcW(d->orig_proc, hwnd, msg, wp, lp);
+}
+
+} // namespace
+
+void install_pro_chrome(HWND hwnd, HINSTANCE hInst,
+                        const wchar_t* title, const wchar_t* subtitle,
+                        bool compact_flyout) {
+    if (!hwnd) return;
+    apply_app_icon(hInst, hwnd);
+
+    int hdr_h = compact_flyout ? kCompactHeaderH : kProHeaderH;
+    // Detect classic mode from config cleanly
+    bool classic_mode = false;
+    {
+        std::wstring ini = get_exe_dir() + L"\\win32bridge.ini";
+        if (GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            ini = get_appdata_dir() + L"\\win32bridge.ini";
+        }
+        HANDLE hf = CreateFileW(ini.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (hf != INVALID_HANDLE_VALUE) {
+            char buf[2048] = {};
+            DWORD rd = 0;
+            if (ReadFile(hf, buf, sizeof(buf) - 1, &rd, nullptr) && rd > 0) {
+                std::string s(buf, rd);
+                if (s.find("theme_mode=classic") != std::string::npos) classic_mode = true;
+            }
+            CloseHandle(hf);
+        }
+    }
+
+    ShiftCtx ctx;
+    ctx.parent = hwnd;
+    ctx.dy = hdr_h;
+    ctx.classic_mode = classic_mode;
+    EnumChildWindows(hwnd, enum_shift_and_style, reinterpret_cast<LPARAM>(&ctx));
+
+    // Grow window height cleanly to accommodate header banner
+    RECT wr = {};
+    GetWindowRect(hwnd, &wr);
+    int w = wr.right - wr.left;
+    int h = (wr.bottom - wr.top) + hdr_h;
+    SetWindowPos(hwnd, nullptr, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+    auto* data = new ProChromeData();
+    data->hInst = hInst;
+    data->icon = get_app_icon(hInst, compact_flyout);
+    data->title = title ? title : L"Win32Bridge";
+    data->subtitle = subtitle ? subtitle : L"";
+    data->header_h = hdr_h;
+    data->compact = compact_flyout;
+    data->classic_mode = classic_mode;
+    data->tab_hwnd = ctx.tab_hwnd;
+    data->orig_proc = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(pro_chrome_proc)));
+    SetPropW(hwnd, kProChromeProp, data);
+
+    InvalidateRect(hwnd, nullptr, TRUE);
+}
+
 int run_window_loop(HWND hwnd) {
     if (!hwnd) return 1;
     ShowWindow(hwnd, SW_SHOW);

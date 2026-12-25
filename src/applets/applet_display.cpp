@@ -490,6 +490,8 @@ int run_applet_display(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = display_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_DisplayApplet";
@@ -500,6 +502,10 @@ int run_applet_display(HINSTANCE hInst, const std::wstring&) {
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Display, HDR, DPI Scale & Night Light",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 694, 448, nullptr, nullptr, hInst, &st);
+    install_pro_chrome(hwnd, hInst,
+        L"Display, HDR, DPI & Night Light",
+        L"Configure resolution, refresh rate, per-monitor DPI scaling, HDR & warm color gamma",
+        false);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

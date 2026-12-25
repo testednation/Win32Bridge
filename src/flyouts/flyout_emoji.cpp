@@ -146,7 +146,7 @@ LRESULT CALLBACK emoji_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st = reinterpret_cast<EmojiState*>(cs->lpCreateParams);
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
-            HWND title = CreateWindowExW(0, L"STATIC", L"Emoji && Unicode Picker (Enter/DblClick)",
+            HWND title = CreateWindowExW(0, L"STATIC", L"Type to filter, Enter/DblClick to insert:",
                 WS_CHILD | WS_VISIBLE, 10, 8, 255, 20, hwnd, nullptr, st->hInst, nullptr);
             CreateWindowExW(0, L"BUTTON", L"X", WS_CHILD | WS_VISIBLE,
                 274, 5, 24, 22, hwnd, reinterpret_cast<HMENU>(ID_EM_CLOSE), st->hInst, nullptr);
@@ -201,6 +201,8 @@ int run_flyout_emoji(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = emoji_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_EmojiFlyout";
@@ -210,7 +212,8 @@ int run_flyout_emoji(HINSTANCE hInst, const std::wstring&) {
         wc.lpszClassName, L"Emoji Picker",
         WS_POPUP | WS_BORDER,
         0, 0, 310, 306, nullptr, nullptr, hInst, &st);
-    position_bottom_right_flyout(hwnd, 310, 306);
+    install_pro_chrome(hwnd, hInst, L"Emoji & Symbol Picker", L"", true);
+    position_bottom_right_flyout(hwnd, 310, 306 + kCompactHeaderH);
     return run_window_loop(hwnd);
 }
 

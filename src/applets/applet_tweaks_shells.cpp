@@ -653,6 +653,8 @@ int run_applet_tweaks_shells(HINSTANCE hInst, const std::wstring&, int initial_t
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = ts_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_TweaksShellsApplet";
@@ -664,6 +666,10 @@ int run_applet_tweaks_shells(HINSTANCE hInst, const std::wstring&, int initial_t
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Classic Tweaks & Multi-Shell Companion Bridge",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 836, 574, nullptr, nullptr, hInst, &st);
+    install_pro_chrome(hwnd, hInst,
+        L"Classic Tweaks & Multi-Shell Bridge",
+        L"Reversible Explorer tweaks + companion bridge for 9 third-party shells & custom .exe",
+        false);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

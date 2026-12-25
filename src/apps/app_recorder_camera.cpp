@@ -413,6 +413,8 @@ int run_app_recorder(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = rec_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_RecorderApp";
@@ -423,6 +425,10 @@ int run_app_recorder(HINSTANCE hInst, const std::wstring&) {
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Sound Recorder (WAV)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 488, 198, nullptr, nullptr, hInst, &st);
+    install_pro_chrome(hwnd, hInst,
+        L"Sound Recorder (WAV)",
+        L"44.1 kHz 16-bit PCM microphone recording with live VU meter & instant playback",
+        false);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }
@@ -432,6 +438,8 @@ int run_app_camera(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = cam_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_CameraApp";
@@ -442,6 +450,10 @@ int run_app_camera(HINSTANCE hInst, const std::wstring&) {
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Webcam Snapshot (avicap32)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 668, 524, nullptr, nullptr, hInst, &st);
+    install_pro_chrome(hwnd, hInst,
+        L"Webcam Snapshot",
+        L"Live 30 FPS avicap32 camera preview & instant BMP photo capture",
+        false);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

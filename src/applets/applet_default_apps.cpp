@@ -244,6 +244,8 @@ int run_applet_default_apps(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = da_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_DefaultAppsApplet";
@@ -254,6 +256,10 @@ int run_applet_default_apps(HINSTANCE hInst, const std::wstring&) {
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Default Apps & File Associations",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 800, 488, nullptr, nullptr, hInst, &st);
+    install_pro_chrome(hwnd, hInst,
+        L"Default Apps & File Associations",
+        L"Inspect extensions & URL protocols via AssocQueryString and bind any Win32 .exe",
+        false);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }

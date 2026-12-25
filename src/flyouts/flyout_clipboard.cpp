@@ -141,7 +141,7 @@ LRESULT CALLBACK clip_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st = reinterpret_cast<ClipState*>(cs->lpCreateParams);
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
-            HWND title = CreateWindowExW(0, L"STATIC", L"Clipboard History (Pure Win32 — Ctrl+Alt+V)",
+            HWND title = CreateWindowExW(0, L"STATIC", L"Double-click or press Enter to paste (Esc closes):",
                 WS_CHILD | WS_VISIBLE, 12, 10, 360, 20, hwnd, nullptr, st->hInst, nullptr);
             CreateWindowExW(0, L"BUTTON", L"X", WS_CHILD | WS_VISIBLE,
                 404, 6, 26, 22, hwnd, reinterpret_cast<HMENU>(ID_CL_CLOSE), st->hInst, nullptr);
@@ -257,6 +257,8 @@ int run_flyout_clipboard(HINSTANCE hInst, const std::wstring&) {
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = clip_wnd_proc;
     wc.hInstance = hInst;
+    wc.hIcon = get_app_icon(hInst, false);
+    wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     wc.lpszClassName = L"W32B_ClipboardFlyout";
@@ -269,7 +271,8 @@ int run_flyout_clipboard(HINSTANCE hInst, const std::wstring&) {
         wc.lpszClassName, L"Win32Bridge — Clipboard History",
         WS_POPUP | WS_BORDER,
         0, 0, 444, 386, nullptr, nullptr, hInst, &st);
-    position_bottom_right_flyout(hwnd, 444, 386);
+    install_pro_chrome(hwnd, hInst, L"Clipboard History (Ctrl+Alt+V)", L"", true);
+    position_bottom_right_flyout(hwnd, 444, 386 + kCompactHeaderH);
     return run_window_loop(hwnd);
 }
 

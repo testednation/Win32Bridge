@@ -829,6 +829,10 @@ int run_applet_wifi(HINSTANCE hInst, const std::wstring&) {
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Wi-Fi & Network Manager",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 756, 546, nullptr, nullptr, hInst, &st);
+    install_pro_chrome(hwnd, hInst,
+        L"Wi-Fi & Network Manager",
+        L"Scan WLAN networks, fix Win11 Location blocks, manage WPA2/WPA3 profiles & adapters",
+        false);
     center_window(hwnd);
     return run_window_loop(hwnd);
 }
