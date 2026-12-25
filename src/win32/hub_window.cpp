@@ -212,9 +212,9 @@ static const SimpleCard kSimpleCards[] = {
      L"Search for pending updates, inspect update history, and install updates when you choose.",
      RGB(79, 70, 229), RGB(255, 255, 255), RGB(206, 219, 236)},
 
-    {L"FIXES", L"Win11 Fixes & Tweaks", L"Fix ucpd.sys, SMB sharing, Open File\nwarning, classic menu & shells",
+    {L"FIXES", L"Win11 Fixes, I/O & Tweaks", L"Fix ucpd.sys, SMB, Open File warning,\nDisk/Network I/O, menu & shells",
      "fixes", L"ms-settings:personalization",
-     L"Disable & reverse Win11 annoyances (ucpd.sys, 24H2 network sharing, Open File warning, ads) plus classic Explorer tweaks & shells.",
+     L"Disable & reverse Win11 annoyances (ucpd.sys, 24H2 network sharing, Open File warning, ads), Disk/NTFS/Network I/O tweaks, classic menu & shells.",
      RGB(124, 58, 207), RGB(255, 255, 255), RGB(206, 219, 236)},
 
     {L"CLEAN", L"Clean Windows Bloat", L"Safely turn off unwanted UWP\napps with 1-click undo",
@@ -313,8 +313,8 @@ static const LaunchTile kLaunchTiles[] = {
      L"Search installed desktop programs to uninstall quickly, and disable unwanted Windows login Startup entries.\nReplaces: ms-settings:appsfeatures & startupapps", 0},
     {L"Default Apps",             "defaultapps",     L"ms-settings:defaultapps",
      L"Inspect file & protocol handlers (.pdf, .png, .mp4, http, mailto) and assign any Win32 .exe directly.\nReplaces: ms-settings:defaultapps", 0},
-    {L"Classic Tweaks",           "tweaks",          L"ms-settings:personalization",
-     L"Restore Win11 Classic Context Menu, Show File Extensions, Disable Recall AI, Bing Search, Lock Screen & Aero Shake.", 0},
+    {L"Tweaks, Fixes && I/O",     "tweaks",          L"ms-settings:personalization",
+     L"Classic Win11 Explorer Tweaks, Win11 Annoyance Fixes (ucpd.sys, 24H2 SMB, Open File warning), and Reversible Disk/NTFS/Network I/O Tweaks.", 0},
     {L"Multi-Shell Bridge",       "shells",          L"ms-settings:personalization-start",
      L"Partner with ANY shell: Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo, Blackbox, LiteStep, or Custom .exe!", 0},
 
@@ -416,7 +416,7 @@ void update_view_visibility(HubState* st, HWND hwnd) {
         toggle(st->tab2_ctrls, false);
         toggle(st->adv_hdr_ctrls, false);
         toggle(st->simple_ctrls, true);
-        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v2.4");
+        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v2.5");
         if (st->lbl_hdr_sub)   SetWindowTextW(st->lbl_hdr_sub, L"Simple, classic Windows controls — 100% safe & reversible.");
         if (st->btn_qhelp)       SetWindowPos(st->btn_qhelp, nullptr, 744, 19, 76, 32, SWP_NOZORDER | SWP_NOACTIVATE);
         if (st->btn_mode_toggle) {
@@ -434,7 +434,7 @@ void update_view_visibility(HubState* st, HWND hwnd) {
         toggle(st->tab0_ctrls, idx == 0);
         toggle(st->tab1_ctrls, idx == 1);
         toggle(st->tab2_ctrls, idx == 2);
-        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v2.4 — Control Center");
+        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v2.5 — Control Center");
         if (st->lbl_hdr_sub)   SetWindowTextW(st->lbl_hdr_sub, L"All 26 Win32 tools, 175+ ms-* routes, multi-shell bridge & portable profiles.");
         if (st->btn_mode_toggle) {
             SetWindowPos(st->btn_mode_toggle, nullptr, 496, 19, 108, 32, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -581,7 +581,7 @@ void edit_selected_route_override(HubState* st, HWND hwnd) {
 
 void show_beginner_guide(HWND hwnd) {
     MessageBoxW(hwnd,
-        L"Welcome to Win32Bridge v2.4.0!\n\n"
+        L"Welcome to Win32Bridge v2.5.0!\n\n"
         L"SIMPLE MODE vs ADVANCED MODE:\n"
         L"- Simple Mode shows only the 6 everyday essentials — clean, safe, and clutter-free.\n"
         L"- Key applets (Wi-Fi, UWP Bloat Cleaner, Classic Tweaks & Shells) also open in Beginner Safe View with a 1-click 'Advanced >>' button whenever you want power-user controls.\n"
@@ -589,7 +589,7 @@ void show_beginner_guide(HWND hwnd) {
         L"WI-FI TIP ON WINDOWS 11 24H2+:\n"
         L"If Wi-Fi networks don't appear, open 'Wi-Fi & Internet' and click 'Fix Win11 Wi-Fi Scan'.\n\n"
         L"100% REVERSIBLE: Restore Windows defaults anytime from Advanced Mode -> Tab 3.",
-        L"Win32Bridge v2.4.0 — Beginner Guide", MB_OK | MB_ICONINFORMATION);
+        L"Win32Bridge v2.5.0 — Beginner Guide", MB_OK | MB_ICONINFORMATION);
 }
 
 void draw_simple_card(const DRAWITEMSTRUCT* dis, HubState* st, const SimpleCard& card) {
@@ -706,7 +706,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
             // --- Executive Deep-Navy Header Banner with Embedded Icon & Dark-Slate Pill Buttons ---
-            HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge v2.4",
+            HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge v2.5",
                 WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP | SS_NOPREFIX, 72, 12, 418, 26, hwnd, nullptr, st->hInst, nullptr);
             HWND lbl_sub = CreateWindowExW(0, L"STATIC",
                 L"Simple, classic Windows controls — 100% safe & reversible.",
@@ -808,7 +808,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             TabCtrl_InsertItem(st->tab, 2, &ti);
 
             st->status = CreateWindowExW(0, STATUSCLASSNAMEW,
-                L"Win32Bridge v2.4.0 — Ready.",
+                L"Win32Bridge v2.5.0 — Ready.",
                 WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                 0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(ID_STATUS), st->hInst, nullptr);
 
@@ -1258,7 +1258,7 @@ int run_hub_window(HINSTANCE hInst, int force_mode) {
     st.force_mode = force_mode;
 
     HWND hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"Win32Bridge v2.4.0 — Classic Win32 Control Center & Multi-Shell Suite",
+        0, wc.lpszClassName, L"Win32Bridge v2.5.0 — Classic Win32 Control Center & Multi-Shell Suite",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 992, 690,
         nullptr, nullptr, hInst, &st);

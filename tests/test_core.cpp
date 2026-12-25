@@ -333,6 +333,29 @@ static void test_shells_and_portable_profile() {
     CHECK(w11_back.tweaks.disable_smartscreen_nag == true);
     CHECK(w11_back.tweaks.disable_wu_driver_updates == true);
     CHECK(w11_back.tweaks.disable_fast_startup == true);
+
+    // Disk & Network I/O tweaks round-trip
+    w32b::PortableProfile io;
+    io.tweaks.io_disable_last_access = true;
+    io.tweaks.io_disable_8dot3 = true;
+    io.tweaks.io_ntfs_mem_usage = true;
+    io.tweaks.io_long_paths = true;
+    io.tweaks.io_disable_wsearch = true;
+    io.tweaks.io_disable_sysmain = true;
+    io.tweaks.io_disable_net_throttle = true;
+    io.tweaks.io_disable_paging_exec = true;
+    std::string io_txt = w32b::serialize_portable_profile(io);
+    CHECK(io_txt.find("io_disable_last_access=1") != std::string::npos);
+    CHECK(io_txt.find("io_disable_net_throttle=1") != std::string::npos);
+    w32b::PortableProfile io_back = w32b::parse_portable_profile(io_txt);
+    CHECK(io_back.tweaks.io_disable_last_access == true);
+    CHECK(io_back.tweaks.io_disable_8dot3 == true);
+    CHECK(io_back.tweaks.io_ntfs_mem_usage == true);
+    CHECK(io_back.tweaks.io_long_paths == true);
+    CHECK(io_back.tweaks.io_disable_wsearch == true);
+    CHECK(io_back.tweaks.io_disable_sysmain == true);
+    CHECK(io_back.tweaks.io_disable_net_throttle == true);
+    CHECK(io_back.tweaks.io_disable_paging_exec == true);
 }
 
 static void test_netsh_wifi_parsers_and_simple_mode() {

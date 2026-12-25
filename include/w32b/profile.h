@@ -26,6 +26,16 @@ struct ShellTweakState {
     bool disable_smartscreen_nag = false;     // Explorer SmartScreenEnabled=Off + EnableSmartScreen=0 (Advanced)
     bool disable_wu_driver_updates = false;   // ExcludeWUDriversInQualityUpdate=1 (Advanced)
     bool disable_fast_startup = false;        // HiberbootEnabled=0 (Advanced)
+
+    // Disk, NTFS & Network I/O Tweaks (100% Reversible)
+    bool io_disable_last_access = false;      // NtfsDisableLastAccessUpdate=0x80000001
+    bool io_disable_8dot3 = false;            // NtfsDisable8dot3NameCreation=1
+    bool io_ntfs_mem_usage = false;           // NtfsMemoryUsage=2
+    bool io_long_paths = false;               // LongPathsEnabled=1
+    bool io_disable_wsearch = false;          // WSearch service disabled
+    bool io_disable_sysmain = false;          // SysMain / Superfetch disabled (Advanced)
+    bool io_disable_net_throttle = false;     // NetworkThrottlingIndex=0xFFFFFFFF (Advanced)
+    bool io_disable_paging_exec = false;      // DisablePagingExecutive=1 (Advanced)
 };
 
 struct PortableProfile {

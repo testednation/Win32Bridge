@@ -42,6 +42,14 @@ std::string serialize_portable_profile(const PortableProfile& prof) {
     oss << "disable_smartscreen_nag=" << (prof.tweaks.disable_smartscreen_nag ? "1" : "0") << "\n";
     oss << "disable_wu_driver_updates=" << (prof.tweaks.disable_wu_driver_updates ? "1" : "0") << "\n";
     oss << "disable_fast_startup=" << (prof.tweaks.disable_fast_startup ? "1" : "0") << "\n";
+    oss << "io_disable_last_access=" << (prof.tweaks.io_disable_last_access ? "1" : "0") << "\n";
+    oss << "io_disable_8dot3=" << (prof.tweaks.io_disable_8dot3 ? "1" : "0") << "\n";
+    oss << "io_ntfs_mem_usage=" << (prof.tweaks.io_ntfs_mem_usage ? "1" : "0") << "\n";
+    oss << "io_long_paths=" << (prof.tweaks.io_long_paths ? "1" : "0") << "\n";
+    oss << "io_disable_wsearch=" << (prof.tweaks.io_disable_wsearch ? "1" : "0") << "\n";
+    oss << "io_disable_sysmain=" << (prof.tweaks.io_disable_sysmain ? "1" : "0") << "\n";
+    oss << "io_disable_net_throttle=" << (prof.tweaks.io_disable_net_throttle ? "1" : "0") << "\n";
+    oss << "io_disable_paging_exec=" << (prof.tweaks.io_disable_paging_exec ? "1" : "0") << "\n";
     oss << "\n[UwpDisabled]\n";
     for (const auto& id : prof.disabled_uwp_ids) {
         if (!id.empty()) oss << id << "=1\n";
@@ -84,6 +92,14 @@ PortableProfile parse_portable_profile(const std::string& text) {
             else if (k == "disable_smartscreen_nag") prof.tweaks.disable_smartscreen_nag = to_bool(v, false);
             else if (k == "disable_wu_driver_updates") prof.tweaks.disable_wu_driver_updates = to_bool(v, false);
             else if (k == "disable_fast_startup") prof.tweaks.disable_fast_startup = to_bool(v, false);
+            else if (k == "io_disable_last_access") prof.tweaks.io_disable_last_access = to_bool(v, false);
+            else if (k == "io_disable_8dot3") prof.tweaks.io_disable_8dot3 = to_bool(v, false);
+            else if (k == "io_ntfs_mem_usage") prof.tweaks.io_ntfs_mem_usage = to_bool(v, false);
+            else if (k == "io_long_paths") prof.tweaks.io_long_paths = to_bool(v, false);
+            else if (k == "io_disable_wsearch") prof.tweaks.io_disable_wsearch = to_bool(v, false);
+            else if (k == "io_disable_sysmain") prof.tweaks.io_disable_sysmain = to_bool(v, false);
+            else if (k == "io_disable_net_throttle") prof.tweaks.io_disable_net_throttle = to_bool(v, false);
+            else if (k == "io_disable_paging_exec") prof.tweaks.io_disable_paging_exec = to_bool(v, false);
         } else if (section == "uwpdisabled") {
             if (!k.empty() && to_bool(v, false)) {
                 prof.disabled_uwp_ids.push_back(k);

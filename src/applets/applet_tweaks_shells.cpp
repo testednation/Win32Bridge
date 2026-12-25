@@ -49,6 +49,11 @@ const wchar_t* kWuPolicyHklm      = L"SOFTWARE\\Policies\\Microsoft\\Windows\\Wi
 const wchar_t* kSessionPowerKey   = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Power";
 const wchar_t* kLowRiskExts       = L".exe;.msi;.msp;.bat;.cmd;.com;.vbs;.ps1;.zip;.7z;.rar;.iso;.lnk;.reg;.scr;.cpl;.msc";
 
+// Disk, NTFS & Network I/O Tweak Registry Keys (100% Reversible)
+const wchar_t* kFileSystemKey     = L"SYSTEM\\CurrentControlSet\\Control\\FileSystem";
+const wchar_t* kMmcssProfileKey   = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile";
+const wchar_t* kMemoryMgmtKey     = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
+
 bool read_dword(HKEY root, const wchar_t* subkey, const wchar_t* name, DWORD& out_val) {
     HKEY hk = nullptr;
     if (RegOpenKeyExW(root, subkey, 0, native_reg_sam(KEY_READ), &hk) != ERROR_SUCCESS) return false;
@@ -104,17 +109,41 @@ void delete_reg_value(HKEY root, const wchar_t* subkey, const wchar_t* name) {
     }
 }
 
-void enable_and_start_service(const wchar_t* svc_name) {
+bool enable_and_start_service(const wchar_t* svc_name) {
     SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
-    if (!scm) return;
+    if (!scm) return false;
+    bool ok = false;
     SC_HANDLE svc = OpenServiceW(scm, svc_name, SERVICE_CHANGE_CONFIG | SERVICE_START);
     if (svc) {
-        ChangeServiceConfigW(svc, SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE,
-                             nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+        ok = (ChangeServiceConfigW(svc, SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE,
+                                   nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr) != FALSE);
         StartServiceW(svc, 0, nullptr);
         CloseServiceHandle(svc);
     }
     CloseServiceHandle(scm);
+    return ok;
+}
+
+bool disable_and_stop_service(const wchar_t* svc_name) {
+    SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    if (!scm) return false;
+    bool ok = false;
+    SC_HANDLE svc = OpenServiceW(scm, svc_name, SERVICE_CHANGE_CONFIG | SERVICE_STOP);
+    if (svc) {
+        ok = (ChangeServiceConfigW(svc, SERVICE_NO_CHANGE, SERVICE_DISABLED, SERVICE_NO_CHANGE,
+                                   nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr) != FALSE);
+        SERVICE_STATUS st = {};
+        ControlService(svc, SERVICE_CONTROL_STOP, &st);
+        CloseServiceHandle(svc);
+    }
+    CloseServiceHandle(scm);
+    return ok;
+}
+
+bool is_service_disabled(const wchar_t* svc_name) {
+    std::wstring key = std::wstring(L"SYSTEM\\CurrentControlSet\\Services\\") + svc_name;
+    DWORD start_t = 0;
+    return read_dword(HKEY_LOCAL_MACHINE, key.c_str(), L"Start", start_t) && start_t == SERVICE_DISABLED;
 }
 
 bool reg_key_exists(HKEY root, const wchar_t* subkey) {
@@ -209,7 +238,19 @@ enum TsCtrl {
     ID_FIX_APPLY = 6170,
     ID_FIX_REVERSE_ALL = 6171,
     ID_FIX_ADMIN_UAC = 6172,
-    // Tab 2: Multi-Shell Bridge
+    // Tab 2: Disk & Network I/O Tweaks (100% Reversible)
+    ID_IO_LAST_ACCESS = 6180,
+    ID_IO_8DOT3 = 6181,
+    ID_IO_NTFS_MEM = 6182,
+    ID_IO_LONG_PATHS = 6183,
+    ID_IO_WSEARCH = 6184,
+    ID_IO_SYSMAIN = 6185,
+    ID_IO_NET_THROTTLE = 6186,
+    ID_IO_PAGING_EXEC = 6187,
+    ID_IO_APPLY = 6190,
+    ID_IO_REVERSE_ALL = 6191,
+    ID_IO_ADMIN_UAC = 6192,
+    // Tab 3: Multi-Shell Bridge
     ID_SH_LIST = 6130,
     ID_SH_CUSTOM_EDIT = 6131,
     ID_SH_CUSTOM_BROWSE = 6132,
@@ -278,9 +319,24 @@ struct TsState {
     HWND btn_fix_reverse = nullptr;
     HWND btn_fix_admin = nullptr;
 
-    // Tab 2 controls (Multi-Shell Bridge)
+    // Tab 2 controls (Disk & Network I/O Tweaks)
     std::vector<HWND> tab2_ctrls;
     std::vector<HWND> tab2_adv_ctrls;
+    HWND chk_io_lastacc = nullptr;
+    HWND chk_io_8dot3 = nullptr;
+    HWND chk_io_ntfsmem = nullptr;
+    HWND chk_io_longpath = nullptr;
+    HWND chk_io_wsearch = nullptr;
+    HWND chk_io_sysmain = nullptr;
+    HWND chk_io_netthrot = nullptr;
+    HWND chk_io_pageexec = nullptr;
+    HWND btn_io_apply = nullptr;
+    HWND btn_io_reverse = nullptr;
+    HWND btn_io_admin = nullptr;
+
+    // Tab 3 controls (Multi-Shell Bridge)
+    std::vector<HWND> tab3_ctrls;
+    std::vector<HWND> tab3_adv_ctrls;
     HWND lbl_active_shell = nullptr;
     HWND lv_shells = nullptr;
     HWND edit_custom = nullptr;
@@ -315,6 +371,10 @@ void apply_ts_view_mode(TsState* st, HWND hwnd) {
         bool show = (idx == 2) && (!st->simple_mode || !in_vec(st->tab2_adv_ctrls, h));
         ShowWindow(h, show ? SW_SHOW : SW_HIDE);
     }
+    for (HWND h : st->tab3_ctrls) {
+        bool show = (idx == 3) && (!st->simple_mode || !in_vec(st->tab3_adv_ctrls, h));
+        ShowWindow(h, show ? SW_SHOW : SW_HIDE);
+    }
 
     if (st->simple_mode) {
         SetWindowTextW(st->btn_mode, L"Advanced >>");
@@ -339,7 +399,18 @@ void apply_ts_view_mode(TsState* st, HWND hwnd) {
         if (st->btn_fix_admin)
             SetWindowPos(st->btn_fix_admin, nullptr, 472, y0 + 292, 178, 34, SWP_NOZORDER | SWP_NOACTIVATE);
 
-        // Tab 2 (detected shells + 3 friendly buttons)
+        // Tab 2 (5 safest everyday Disk & NTFS I/O tweaks)
+        SetWindowPos(st->chk_io_lastacc,  nullptr, 28, y0 + 84,  754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_8dot3,    nullptr, 28, y0 + 122, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_ntfsmem,  nullptr, 28, y0 + 160, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_longpath, nullptr, 28, y0 + 198, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_wsearch,  nullptr, 28, y0 + 236, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_io_apply,    nullptr, 28,  y0 + 292, 188, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_io_reverse,  nullptr, 228, y0 + 292, 232, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (st->btn_io_admin)
+            SetWindowPos(st->btn_io_admin, nullptr, 472, y0 + 292, 178, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        // Tab 3 (detected shells + 3 friendly buttons)
         SetWindowPos(st->lv_shells,     nullptr, 28,  y0 + 92,  764, 326, SWP_NOZORDER | SWP_NOACTIVATE);
         SetWindowPos(st->btn_sh_launch, nullptr, 28,  y0 + 432, 185, 32,  SWP_NOZORDER | SWP_NOACTIVATE);
         SetWindowPos(st->btn_sh_web,    nullptr, 224, y0 + 432, 200, 32,  SWP_NOZORDER | SWP_NOACTIVATE);
@@ -373,7 +444,21 @@ void apply_ts_view_mode(TsState* st, HWND hwnd) {
         if (st->btn_fix_admin)
             SetWindowPos(st->btn_fix_admin, nullptr, 472, y0 + 352, 178, 34, SWP_NOZORDER | SWP_NOACTIVATE);
 
-        // Tab 2 (Custom .exe + HKCU Winlogon Shell + Classic Desktop Profile)
+        // Tab 2 (all 8 Disk & Network I/O tweaks)
+        SetWindowPos(st->chk_io_lastacc,  nullptr, 28, y0 + 80,  754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_8dot3,    nullptr, 28, y0 + 112, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_ntfsmem,  nullptr, 28, y0 + 144, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_longpath, nullptr, 28, y0 + 176, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_wsearch,  nullptr, 28, y0 + 208, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_sysmain,  nullptr, 28, y0 + 240, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_netthrot, nullptr, 28, y0 + 272, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->chk_io_pageexec, nullptr, 28, y0 + 304, 754, 24, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_io_apply,    nullptr, 28,  y0 + 352, 188, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_io_reverse,  nullptr, 228, y0 + 352, 232, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        if (st->btn_io_admin)
+            SetWindowPos(st->btn_io_admin, nullptr, 472, y0 + 352, 178, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        // Tab 3 (Custom .exe + HKCU Winlogon Shell + Classic Desktop Profile)
         SetWindowPos(st->lv_shells,     nullptr, 28,  y0 + 92,  764, 240, SWP_NOZORDER | SWP_NOACTIVATE);
         SetWindowPos(st->btn_sh_launch, nullptr, 184, y0 + 378, 152, 30,  SWP_NOZORDER | SWP_NOACTIVATE);
         SetWindowPos(st->btn_sh_ref,    nullptr, 684, y0 + 378, 108, 30,  SWP_NOZORDER | SWP_NOACTIVATE);
@@ -384,23 +469,32 @@ void apply_ts_view_mode(TsState* st, HWND hwnd) {
 
 void sync_tweaks_ui(TsState* st) {
     ShellTweakState tw = read_shell_tweaks_from_registry();
-    SendMessageW(st->chk_ctx,      BM_SETCHECK, tw.classic_context_menu ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_ext,      BM_SETCHECK, tw.show_file_extensions ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_hid,      BM_SETCHECK, tw.show_hidden_files ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_lock,     BM_SETCHECK, tw.disable_lock_screen ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_recall,   BM_SETCHECK, tw.disable_recall_ai ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_bing,     BM_SETCHECK, tw.disable_bing_start_search ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_sec,      BM_SETCHECK, tw.show_clock_seconds ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_shake,    BM_SETCHECK, tw.disable_aero_shake ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_ctx,        BM_SETCHECK, tw.classic_context_menu ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_ext,        BM_SETCHECK, tw.show_file_extensions ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_hid,        BM_SETCHECK, tw.show_hidden_files ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_lock,       BM_SETCHECK, tw.disable_lock_screen ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_recall,     BM_SETCHECK, tw.disable_recall_ai ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_bing,       BM_SETCHECK, tw.disable_bing_start_search ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_sec,        BM_SETCHECK, tw.show_clock_seconds ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_shake,      BM_SETCHECK, tw.disable_aero_shake ? BST_CHECKED : BST_UNCHECKED, 0);
 
-    SendMessageW(st->chk_ucpd,     BM_SETCHECK, tw.disable_ucpd_driver ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_smb,      BM_SETCHECK, tw.fix_win11_smb_sharing ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_openwarn, BM_SETCHECK, tw.disable_open_file_warning ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_ads,      BM_SETCHECK, tw.disable_win11_ads_tips ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_telem,    BM_SETCHECK, tw.disable_telemetry_nags ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_smart,    BM_SETCHECK, tw.disable_smartscreen_nag ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_wudrv,    BM_SETCHECK, tw.disable_wu_driver_updates ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(st->chk_fastboot, BM_SETCHECK, tw.disable_fast_startup ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_ucpd,       BM_SETCHECK, tw.disable_ucpd_driver ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_smb,        BM_SETCHECK, tw.fix_win11_smb_sharing ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_openwarn,   BM_SETCHECK, tw.disable_open_file_warning ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_ads,        BM_SETCHECK, tw.disable_win11_ads_tips ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_telem,      BM_SETCHECK, tw.disable_telemetry_nags ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_smart,      BM_SETCHECK, tw.disable_smartscreen_nag ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_wudrv,      BM_SETCHECK, tw.disable_wu_driver_updates ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_fastboot,   BM_SETCHECK, tw.disable_fast_startup ? BST_CHECKED : BST_UNCHECKED, 0);
+
+    SendMessageW(st->chk_io_lastacc, BM_SETCHECK, tw.io_disable_last_access ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_io_8dot3,   BM_SETCHECK, tw.io_disable_8dot3 ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_io_ntfsmem, BM_SETCHECK, tw.io_ntfs_mem_usage ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_io_longpath,BM_SETCHECK, tw.io_long_paths ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_io_wsearch, BM_SETCHECK, tw.io_disable_wsearch ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_io_sysmain, BM_SETCHECK, tw.io_disable_sysmain ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_io_netthrot,BM_SETCHECK, tw.io_disable_net_throttle ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(st->chk_io_pageexec,BM_SETCHECK, tw.io_disable_paging_exec ? BST_CHECKED : BST_UNCHECKED, 0);
 }
 
 void refresh_shells(TsState* st) {
@@ -601,6 +695,94 @@ void apply_win11_annoyances_only(const ShellTweakState& tw, bool* out_needs_rebo
     if (out_need_admin)   *out_need_admin = need_adm;
 }
 
+void apply_io_tweaks_only(const ShellTweakState& tw, bool* out_needs_reboot, bool* out_need_admin) {
+    bool reboot = false;
+    bool need_adm = false;
+
+    // 1. Disable NTFS Last Access Time updates (reduces redundant metadata writes on SSD/HDD)
+    if (tw.io_disable_last_access) {
+        if (!write_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"NtfsDisableLastAccessUpdate", 0x80000001UL)) need_adm = true;
+        reboot = true;
+    } else {
+        if (reg_key_exists(HKEY_LOCAL_MACHINE, kFileSystemKey)) {
+            if (!write_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"NtfsDisableLastAccessUpdate", 0x80000002UL)) need_adm = true;
+        }
+    }
+
+    // 2. Disable Legacy 8.3 DOS Short Filename Creation (faster large directories & installs)
+    if (tw.io_disable_8dot3) {
+        if (!write_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"NtfsDisable8dot3NameCreation", 1)) need_adm = true;
+        reboot = true;
+    } else {
+        if (reg_key_exists(HKEY_LOCAL_MACHINE, kFileSystemKey)) {
+            if (!write_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"NtfsDisable8dot3NameCreation", 2)) need_adm = true;
+        }
+    }
+
+    // 3. Increase NTFS Memory Usage Cache (speeds up metadata lookups on systems with >=4 GB RAM)
+    if (tw.io_ntfs_mem_usage) {
+        if (!write_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"NtfsMemoryUsage", 2)) need_adm = true;
+        reboot = true;
+    } else {
+        if (reg_key_exists(HKEY_LOCAL_MACHINE, kFileSystemKey)) {
+            if (!write_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"NtfsMemoryUsage", 1)) need_adm = true;
+        }
+    }
+
+    // 4. Enable Win32 Long File Paths (>260 chars — removes MAX_PATH I/O failures)
+    if (tw.io_long_paths) {
+        if (!write_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"LongPathsEnabled", 1)) need_adm = true;
+    } else {
+        if (reg_key_exists(HKEY_LOCAL_MACHINE, kFileSystemKey)) {
+            if (!write_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"LongPathsEnabled", 0)) need_adm = true;
+        }
+    }
+
+    // 5. Disable Windows Search Indexer (WSearch — stops constant background disk thrashing)
+    if (tw.io_disable_wsearch) {
+        if (!disable_and_stop_service(L"WSearch")) {
+            if (reg_key_exists(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\WSearch")) need_adm = true;
+        }
+    } else {
+        if (is_service_disabled(L"WSearch")) {
+            if (!enable_and_start_service(L"WSearch")) need_adm = true;
+        }
+    }
+
+    // 6. Disable SysMain / Superfetch (Advanced — stops background prefetch disk I/O spikes)
+    if (tw.io_disable_sysmain) {
+        if (!disable_and_stop_service(L"SysMain")) {
+            if (reg_key_exists(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\SysMain")) need_adm = true;
+        }
+    } else {
+        if (is_service_disabled(L"SysMain")) {
+            if (!enable_and_start_service(L"SysMain")) need_adm = true;
+        }
+    }
+
+    // 7. Disable Network Throttling Index (Advanced — removes MMCSS 10-packet/ms LAN throttle)
+    if (tw.io_disable_net_throttle) {
+        if (!write_dword(HKEY_LOCAL_MACHINE, kMmcssProfileKey, L"NetworkThrottlingIndex", 0xFFFFFFFFUL)) need_adm = true;
+    } else {
+        if (reg_key_exists(HKEY_LOCAL_MACHINE, kMmcssProfileKey)) {
+            if (!write_dword(HKEY_LOCAL_MACHINE, kMmcssProfileKey, L"NetworkThrottlingIndex", 10)) need_adm = true;
+        }
+    }
+
+    // 8. Disable Paging Executive (Advanced — keeps kernel/drivers in RAM instead of pagefile)
+    if (tw.io_disable_paging_exec) {
+        if (!write_dword(HKEY_LOCAL_MACHINE, kMemoryMgmtKey, L"DisablePagingExecutive", 1)) need_adm = true;
+        reboot = true;
+    } else {
+        if (reg_key_exists(HKEY_LOCAL_MACHINE, kMemoryMgmtKey)) {
+            if (!write_dword(HKEY_LOCAL_MACHINE, kMemoryMgmtKey, L"DisablePagingExecutive", 0)) need_adm = true;
+        }
+    }
+
+    if (out_needs_reboot) *out_needs_reboot = reboot;
+    if (out_need_admin)   *out_need_admin = need_adm;
+}
+
 LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto* st = reinterpret_cast<TsState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
@@ -618,12 +800,14 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 12, 10, 796, 488, hwnd, reinterpret_cast<HMENU>(ID_TS_TAB), st->hInst, nullptr);
             TCITEMW ti = {};
             ti.mask = TCIF_TEXT;
-            ti.pszText = const_cast<wchar_t*>(L"1. Classic Explorer Tweaks");
+            ti.pszText = const_cast<wchar_t*>(L"1. Classic Tweaks");
             TabCtrl_InsertItem(st->tab, 0, &ti);
-            ti.pszText = const_cast<wchar_t*>(L"2. Win11 Annoyances && Fixes");
+            ti.pszText = const_cast<wchar_t*>(L"2. Win11 Fixes");
             TabCtrl_InsertItem(st->tab, 1, &ti);
-            ti.pszText = const_cast<wchar_t*>(L"3. Multi-Shell Bridge (Any Shell)");
+            ti.pszText = const_cast<wchar_t*>(L"3. Disk && Network I/O");
             TabCtrl_InsertItem(st->tab, 2, &ti);
+            ti.pszText = const_cast<wchar_t*>(L"4. Multi-Shell Bridge");
+            TabCtrl_InsertItem(st->tab, 3, &ti);
 
             // ---------------- TAB 0: Classic Tweaks ----------------
             auto add0 = [&](HWND h) { st->tab0_ctrls.push_back(h); return h; };
@@ -657,7 +841,7 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
             HWND lbl_t0_tip = add0(CreateWindowExW(0, L"STATIC",
                 L"Tip: Most Explorer tweaks take effect immediately after clicking 'Restart Explorer'.\r\n"
-                L"You can also export all tweaks + Win11 fixes + protocol routes into a single portable .w32b profile from the Hub.",
+                L"You can also export all tweaks + Win11 fixes + I/O tweaks + routes into a portable .w32b profile from the Hub.",
                 WS_CHILD | WS_VISIBLE, 28, 408, 750, 42, hwnd, nullptr, st->hInst, nullptr));
             st->tab0_adv_ctrls = {st->chk_lock, st->chk_sec, st->chk_shake, lbl_t0_tip};
 
@@ -742,16 +926,85 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             add_tooltip(tip, hwnd, st->btn_fix_reverse,
                 L"1-Click Undo: re-enables ucpd.sys + UCPD velocity task, restores stock 24H2 SMB defaults, restores Open File Security Warning, and removes all Win11 fix overrides.");
 
-            // ---------------- TAB 2: Multi-Shell Companion Bridge ----------------
+            // ---------------- TAB 2: Disk & Network I/O Tweaks ----------------
             auto add2 = [&](HWND h) { st->tab2_ctrls.push_back(h); return h; };
-            HWND t2_hdr = add2(CreateWindowExW(0, L"STATIC",
+            HWND t2_io_hdr = add2(CreateWindowExW(0, L"STATIC",
+                L"Reversible Disk, NTFS && Network I/O performance tweaks (reduces background writes && latency — Admin):",
+                WS_CHILD | WS_VISIBLE, 28, 48, 764, 22, hwnd, nullptr, st->hInst, nullptr));
+
+            st->chk_io_lastacc = add2(CreateWindowExW(0, L"BUTTON",
+                L"Disable NTFS Last Access Timestamp Updates (cuts extra SSD/HDD metadata writes on every read)",
+                WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 28, 80, 754, 24, hwnd, reinterpret_cast<HMENU>(ID_IO_LAST_ACCESS), st->hInst, nullptr));
+            st->chk_io_8dot3 = add2(CreateWindowExW(0, L"BUTTON",
+                L"Disable Legacy 8.3 DOS Short Filenames (faster large folders, builds && installs — NtfsDisable8dot3NameCreation)",
+                WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 28, 112, 754, 24, hwnd, reinterpret_cast<HMENU>(ID_IO_8DOT3), st->hInst, nullptr));
+            st->chk_io_ntfsmem = add2(CreateWindowExW(0, L"BUTTON",
+                L"Increase NTFS Metadata Cache (NtfsMemoryUsage=2 — speeds up file browsing && searches on 4 GB+ RAM PCs)",
+                WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 28, 144, 754, 24, hwnd, reinterpret_cast<HMENU>(ID_IO_NTFS_MEM), st->hInst, nullptr));
+            st->chk_io_longpath = add2(CreateWindowExW(0, L"BUTTON",
+                L"Enable Win32 Long File Paths >260 Chars (LongPathsEnabled=1 — prevents deep-folder copy/extract I/O errors)",
+                WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 28, 176, 754, 24, hwnd, reinterpret_cast<HMENU>(ID_IO_LONG_PATHS), st->hInst, nullptr));
+            st->chk_io_wsearch = add2(CreateWindowExW(0, L"BUTTON",
+                L"Disable Windows Search Indexer (WSearch — stops constant background disk thrashing; instant)",
+                WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 28, 208, 754, 24, hwnd, reinterpret_cast<HMENU>(ID_IO_WSEARCH), st->hInst, nullptr));
+            st->chk_io_sysmain = add2(CreateWindowExW(0, L"BUTTON",
+                L"Disable SysMain / Superfetch Service (Advanced — stops background prefetch disk I/O spikes; instant)",
+                WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 28, 240, 754, 24, hwnd, reinterpret_cast<HMENU>(ID_IO_SYSMAIN), st->hInst, nullptr));
+            st->chk_io_netthrot = add2(CreateWindowExW(0, L"BUTTON",
+                L"Disable MMCSS Network Throttling Index (Advanced — removes 10-packet/ms multimedia LAN/SMB cap)",
+                WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 28, 272, 754, 24, hwnd, reinterpret_cast<HMENU>(ID_IO_NET_THROTTLE), st->hInst, nullptr));
+            st->chk_io_pageexec = add2(CreateWindowExW(0, L"BUTTON",
+                L"Disable Paging Executive (Advanced — keeps Windows kernel && drivers in RAM instead of pagefile.sys; 8 GB+ RAM)",
+                WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX, 28, 304, 754, 24, hwnd, reinterpret_cast<HMENU>(ID_IO_PAGING_EXEC), st->hInst, nullptr));
+
+            st->btn_io_apply = add2(CreateWindowExW(0, L"BUTTON", L"Apply I/O Tweaks",
+                WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 28, 352, 188, 34, hwnd, reinterpret_cast<HMENU>(ID_IO_APPLY), st->hInst, nullptr));
+            st->btn_io_reverse = add2(CreateWindowExW(0, L"BUTTON", L"Reverse All I/O (Restore Defaults)",
+                WS_CHILD | WS_VISIBLE, 228, 352, 232, 34, hwnd, reinterpret_cast<HMENU>(ID_IO_REVERSE_ALL), st->hInst, nullptr));
+            if (!st->is_admin) {
+                st->btn_io_admin = add2(CreateWindowExW(0, L"BUTTON", L"Restart as Admin (UAC)",
+                    WS_CHILD | WS_VISIBLE, 472, 352, 178, 34, hwnd, reinterpret_cast<HMENU>(ID_IO_ADMIN_UAC), st->hInst, nullptr));
+                add_tooltip(tip, hwnd, st->btn_io_admin,
+                    L"Relaunches this window with Administrator rights so NTFS FileSystem keys, WSearch/SysMain services, and MMCSS network settings can be applied or reversed.");
+            }
+
+            HWND lbl_t2_io_tip = add2(CreateWindowExW(0, L"STATIC",
+                L"Note: WSearch && SysMain stop/start immediately. NTFS && Memory Management flags take full effect after a Windows restart.\r\n"
+                L"Click 'Reverse All I/O (Restore Defaults)' anytime to restore stock Windows NTFS, Search, SysMain && Network I/O defaults.",
+                WS_CHILD | WS_VISIBLE, 28, 404, 754, 44, hwnd, nullptr, st->hInst, nullptr));
+            st->tab2_adv_ctrls = {st->chk_io_sysmain, st->chk_io_netthrot, st->chk_io_pageexec, lbl_t2_io_tip};
+
+            add_tooltip(tip, hwnd, st->chk_io_lastacc,
+                L"Sets NtfsDisableLastAccessUpdate=0x80000001 so Windows stops writing a new timestamp to disk every time a file or folder is opened/read. Reverses to 0x80000002 (System Managed).");
+            add_tooltip(tip, hwnd, st->chk_io_8dot3,
+                L"Sets NtfsDisable8dot3NameCreation=1 so NTFS skips generating legacy 16-bit DOS short names (PROGRA~1) for every new file. Reverses to 2 (Per-volume default).");
+            add_tooltip(tip, hwnd, st->chk_io_ntfsmem,
+                L"Sets NtfsMemoryUsage=2 to enlarge the NTFS paged pool metadata cache for faster directory enumeration and file I/O. Reverses to 1 (Default).");
+            add_tooltip(tip, hwnd, st->chk_io_longpath,
+                L"Sets LongPathsEnabled=1 so modern Win32 apps can read/write paths longer than 260 characters without failing. Reverses to 0.");
+            add_tooltip(tip, hwnd, st->chk_io_wsearch,
+                L"Stops and disables the Windows Search (WSearch) background indexer service to eliminate 100% disk spikes on HDDs and older SSDs. Reverses back to Auto-Start & starts immediately.");
+            add_tooltip(tip, hwnd, st->chk_io_sysmain,
+                L"Stops and disables SysMain (Superfetch) background preloading service — helpful on SSDs or when background disk I/O stutters apps/games. Reverses back to Auto-Start.");
+            add_tooltip(tip, hwnd, st->chk_io_netthrot,
+                L"Sets MMCSS NetworkThrottlingIndex=0xFFFFFFFF to lift Windows' 10-packet/ms background network throttle during audio/video playback for higher LAN/SMB throughput. Reverses to 10.");
+            add_tooltip(tip, hwnd, st->chk_io_pageexec,
+                L"Sets DisablePagingExecutive=1 so Windows keeps kernel-mode code and drivers resident in physical RAM instead of paging them out to disk. Recommended for 8 GB+ RAM; reverses to 0.");
+            add_tooltip(tip, hwnd, st->btn_io_apply,
+                L"Applies every checked Disk, NTFS & Network I/O tweak and restores any unchecked tweak to stock Windows defaults.");
+            add_tooltip(tip, hwnd, st->btn_io_reverse,
+                L"1-Click Undo: restores stock NTFS flags, re-enables WSearch & SysMain services, restores NetworkThrottlingIndex=10, and restores DisablePagingExecutive=0.");
+
+            // ---------------- TAB 3: Multi-Shell Companion Bridge ----------------
+            auto add3 = [&](HWND h) { st->tab3_ctrls.push_back(h); return h; };
+            HWND t3_hdr = add3(CreateWindowExW(0, L"STATIC",
                 L"Works with ANY Shell: Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo, Blackbox, LiteStep, or Custom .exe",
                 WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP, 28, 46, 764, 20, hwnd, nullptr, st->hInst, nullptr));
 
-            st->lbl_active_shell = add2(CreateWindowExW(0, L"STATIC", L"Scanning shells...",
+            st->lbl_active_shell = add3(CreateWindowExW(0, L"STATIC", L"Scanning shells...",
                 WS_CHILD | WS_VISIBLE, 28, 68, 764, 20, hwnd, reinterpret_cast<HMENU>(ID_SH_LBL_ACTIVE), st->hInst, nullptr));
 
-            st->lv_shells = add2(CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
+            st->lv_shells = add3(CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
                 28, 92, 764, 240, hwnd, reinterpret_cast<HMENU>(ID_SH_LIST), st->hInst, nullptr));
             ListView_SetExtendedListViewStyle(st->lv_shells, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
@@ -761,33 +1014,33 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             lv_add_column(st->lv_shells, 3, L"Executable Path", 308);
 
             // Custom shell registration bar (Advanced)
-            HWND lbl_cust = add2(CreateWindowExW(0, L"STATIC", L"Custom Shell .exe:", WS_CHILD | WS_VISIBLE,
+            HWND lbl_cust = add3(CreateWindowExW(0, L"STATIC", L"Custom Shell .exe:", WS_CHILD | WS_VISIBLE,
                 28, 344, 118, 22, hwnd, nullptr, st->hInst, nullptr));
-            st->edit_custom = add2(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", utf8_to_wide(st->cfg.custom_shell_path).c_str(),
+            st->edit_custom = add3(CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", utf8_to_wide(st->cfg.custom_shell_path).c_str(),
                 WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 148, 340, 444, 24,
                 hwnd, reinterpret_cast<HMENU>(ID_SH_CUSTOM_EDIT), st->hInst, nullptr));
-            HWND b_brw  = add2(CreateWindowExW(0, L"BUTTON", L"Browse .exe...", WS_CHILD | WS_VISIBLE,
+            HWND b_brw  = add3(CreateWindowExW(0, L"BUTTON", L"Browse .exe...", WS_CHILD | WS_VISIBLE,
                 598, 339, 96, 26, hwnd, reinterpret_cast<HMENU>(ID_SH_CUSTOM_BROWSE), st->hInst, nullptr));
-            HWND b_csav = add2(CreateWindowExW(0, L"BUTTON", L"Save Custom",   WS_CHILD | WS_VISIBLE,
+            HWND b_csav = add3(CreateWindowExW(0, L"BUTTON", L"Save Custom",   WS_CHILD | WS_VISIBLE,
                 700, 339, 92, 26, hwnd, reinterpret_cast<HMENU>(ID_SH_CUSTOM_SAVE), st->hInst, nullptr));
 
             // Row 1 shell actions
-            HWND b_pref       = add2(CreateWindowExW(0, L"BUTTON", L"Set Preferred Shell",     WS_CHILD | WS_VISIBLE, 28, 378, 148, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_SET_PREF), st->hInst, nullptr));
-            st->btn_sh_launch = add2(CreateWindowExW(0, L"BUTTON", L"Launch Shell / Config",   WS_CHILD | WS_VISIBLE, 184, 378, 152, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_LAUNCH), st->hInst, nullptr));
-            HWND b_login      = add2(CreateWindowExW(0, L"BUTTON", L"Set as HKCU Login Shell", WS_CHILD | WS_VISIBLE, 344, 378, 166, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_SET_LOGIN), st->hInst, nullptr));
-            HWND b_rlog       = add2(CreateWindowExW(0, L"BUTTON", L"Reset Login to explorer", WS_CHILD | WS_VISIBLE, 518, 378, 158, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_RESET_LOGIN), st->hInst, nullptr));
-            st->btn_sh_ref    = add2(CreateWindowExW(0, L"BUTTON", L"Rescan",                  WS_CHILD | WS_VISIBLE, 684, 378, 108, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_REFRESH), st->hInst, nullptr));
+            HWND b_pref       = add3(CreateWindowExW(0, L"BUTTON", L"Set Preferred Shell",     WS_CHILD | WS_VISIBLE, 28, 378, 148, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_SET_PREF), st->hInst, nullptr));
+            st->btn_sh_launch = add3(CreateWindowExW(0, L"BUTTON", L"Launch Shell / Config",   WS_CHILD | WS_VISIBLE, 184, 378, 152, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_LAUNCH), st->hInst, nullptr));
+            HWND b_login      = add3(CreateWindowExW(0, L"BUTTON", L"Set as HKCU Login Shell", WS_CHILD | WS_VISIBLE, 344, 378, 166, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_SET_LOGIN), st->hInst, nullptr));
+            HWND b_rlog       = add3(CreateWindowExW(0, L"BUTTON", L"Reset Login to explorer", WS_CHILD | WS_VISIBLE, 518, 378, 158, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_RESET_LOGIN), st->hInst, nullptr));
+            st->btn_sh_ref    = add3(CreateWindowExW(0, L"BUTTON", L"Rescan",                  WS_CHILD | WS_VISIBLE, 684, 378, 108, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_REFRESH), st->hInst, nullptr));
 
             // Row 2 shell actions
-            HWND b_cprof      = add2(CreateWindowExW(0, L"BUTTON", L"Classic Desktop Profile (Safe Start/UWP Guard)...",
+            HWND b_cprof      = add3(CreateWindowExW(0, L"BUTTON", L"Classic Desktop Profile (Safe Start/UWP Guard)...",
                 WS_CHILD | WS_VISIBLE, 28, 418, 340, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_CLASSIC_PROF), st->hInst, nullptr));
-            st->btn_sh_web    = add2(CreateWindowExW(0, L"BUTTON", L"Open Selected Shell Website",
+            st->btn_sh_web    = add3(CreateWindowExW(0, L"BUTTON", L"Open Selected Shell Website",
                 WS_CHILD | WS_VISIBLE, 378, 418, 200, 30, hwnd, reinterpret_cast<HMENU>(ID_SH_WEBSITE), st->hInst, nullptr));
 
-            HWND lbl_t2_note  = add2(CreateWindowExW(0, L"STATIC",
+            HWND lbl_t3_note  = add3(CreateWindowExW(0, L"STATIC",
                 L"Note: Full Shell replacements (Cairo, bbLean, LiteStep, or Custom .exe) can replace explorer.exe per-user via HKCU Winlogon\\Shell without touching other users.",
                 WS_CHILD | WS_VISIBLE, 28, 456, 764, 24, hwnd, nullptr, st->hInst, nullptr));
-            st->tab2_adv_ctrls = {lbl_cust, st->edit_custom, b_brw, b_csav, b_pref, b_login, b_rlog, b_cprof, lbl_t2_note};
+            st->tab3_adv_ctrls = {lbl_cust, st->edit_custom, b_brw, b_csav, b_pref, b_login, b_rlog, b_cprof, lbl_t3_note};
 
             add_tooltip(tip, hwnd, st->edit_custom, L"Enter or browse to ANY custom Windows shell executable (.exe) you want Win32Bridge to partner with.");
             add_tooltip(tip, hwnd, b_brw,   L"Pick any shell executable (.exe) from your hard drive.");
@@ -804,12 +1057,13 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 WS_CHILD | WS_VISIBLE, 14, 506, 646, 22, hwnd, reinterpret_cast<HMENU>(ID_TS_STATUS), st->hInst, nullptr);
             st->btn_mode = CreateWindowExW(0, L"BUTTON", L"Advanced >>",
                 WS_CHILD | WS_VISIBLE, 668, 502, 140, 26, hwnd, reinterpret_cast<HMENU>(ID_TS_MODE_TOGGLE), st->hInst, nullptr);
-            add_tooltip(tip, hwnd, st->btn_mode, L"Toggle between Beginner Simple View and Advanced Options (extra tweaks, SmartScreen/WU/FastStart fixes, Custom .exe shell & HKCU Login Shell).");
+            add_tooltip(tip, hwnd, st->btn_mode, L"Toggle between Beginner Simple View and Advanced Options (extra tweaks, SmartScreen/WU/FastStart, SysMain/NetworkThrottle/PagingExec I/O, Custom .exe shell & HKCU Login Shell).");
 
             apply_font_to_children(hwnd, get_ui_font());
             SendMessageW(t0_hdr, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
             SendMessageW(t1_fix_hdr, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
-            SendMessageW(t2_hdr, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
+            SendMessageW(t2_io_hdr, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
+            SendMessageW(t3_hdr, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
             SendMessageW(st->lbl_active_shell, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
 
             st->simple_mode = st->cfg.simple_mode;
@@ -901,6 +1155,43 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 case ID_FIX_ADMIN_UAC:
                     ShellExecuteW(hwnd, L"runas", get_exe_path().c_str(), L"--applet fixes", nullptr, SW_SHOWNORMAL);
+                    DestroyWindow(hwnd);
+                    break;
+                case ID_IO_APPLY: {
+                    ShellTweakState tw;
+                    tw.io_disable_last_access  = (SendMessageW(st->chk_io_lastacc,  BM_GETCHECK, 0, 0) == BST_CHECKED);
+                    tw.io_disable_8dot3        = (SendMessageW(st->chk_io_8dot3,    BM_GETCHECK, 0, 0) == BST_CHECKED);
+                    tw.io_ntfs_mem_usage       = (SendMessageW(st->chk_io_ntfsmem,  BM_GETCHECK, 0, 0) == BST_CHECKED);
+                    tw.io_long_paths           = (SendMessageW(st->chk_io_longpath, BM_GETCHECK, 0, 0) == BST_CHECKED);
+                    tw.io_disable_wsearch      = (SendMessageW(st->chk_io_wsearch,  BM_GETCHECK, 0, 0) == BST_CHECKED);
+                    tw.io_disable_sysmain      = (SendMessageW(st->chk_io_sysmain,  BM_GETCHECK, 0, 0) == BST_CHECKED);
+                    tw.io_disable_net_throttle = (SendMessageW(st->chk_io_netthrot, BM_GETCHECK, 0, 0) == BST_CHECKED);
+                    tw.io_disable_paging_exec  = (SendMessageW(st->chk_io_pageexec, BM_GETCHECK, 0, 0) == BST_CHECKED);
+                    bool reboot = false, need_adm = false;
+                    apply_io_tweaks_only(tw, &reboot, &need_adm);
+                    sync_tweaks_ui(st);
+                    if (need_adm && !st->is_admin) {
+                        SetWindowTextW(st->lbl_status, L"Disk & Network I/O tweaks modify HKLM/services — click 'Restart as Admin (UAC)' to apply them.");
+                    } else if (reboot) {
+                        SetWindowTextW(st->lbl_status, L"Applied Disk & Network I/O tweaks! Restart Windows once for NTFS/Memory flags to take full effect.");
+                    } else {
+                        SetWindowTextW(st->lbl_status, L"Applied selected Disk & Network I/O tweaks cleanly (100% reversible).");
+                    }
+                    break;
+                }
+                case ID_IO_REVERSE_ALL: {
+                    ShellTweakState def; // all 8 io_* flags default to false
+                    bool reboot = false, need_adm = false;
+                    apply_io_tweaks_only(def, &reboot, &need_adm);
+                    sync_tweaks_ui(st);
+                    SetWindowTextW(st->lbl_status,
+                        (need_adm && !st->is_admin)
+                            ? L"Administrator rights required to reverse NTFS/service I/O tweaks — click 'Restart as Admin (UAC)'."
+                            : L"Reversed all Disk & Network I/O tweaks back to stock Windows defaults.");
+                    break;
+                }
+                case ID_IO_ADMIN_UAC:
+                    ShellExecuteW(hwnd, L"runas", get_exe_path().c_str(), L"--applet io", nullptr, SW_SHOWNORMAL);
                     DestroyWindow(hwnd);
                     break;
                 case ID_SH_REFRESH:
@@ -1081,12 +1372,35 @@ ShellTweakState read_shell_tweaks_from_registry() {
     v = 1;
     if (read_dword(HKEY_LOCAL_MACHINE, kSessionPowerKey, L"HiberbootEnabled", v)) tw.disable_fast_startup = (v == 0);
 
+    // Read Disk, NTFS & Network I/O Tweak states
+    v = 0;
+    if (read_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"NtfsDisableLastAccessUpdate", v))
+        tw.io_disable_last_access = ((v & 1UL) == 1UL);
+    v = 2;
+    if (read_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"NtfsDisable8dot3NameCreation", v))
+        tw.io_disable_8dot3 = (v == 1);
+    v = 1;
+    if (read_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"NtfsMemoryUsage", v))
+        tw.io_ntfs_mem_usage = (v == 2);
+    v = 0;
+    if (read_dword(HKEY_LOCAL_MACHINE, kFileSystemKey, L"LongPathsEnabled", v))
+        tw.io_long_paths = (v == 1);
+    tw.io_disable_wsearch = is_service_disabled(L"WSearch");
+    tw.io_disable_sysmain = is_service_disabled(L"SysMain");
+    v = 10;
+    if (read_dword(HKEY_LOCAL_MACHINE, kMmcssProfileKey, L"NetworkThrottlingIndex", v))
+        tw.io_disable_net_throttle = (v == 0xFFFFFFFFUL);
+    v = 0;
+    if (read_dword(HKEY_LOCAL_MACHINE, kMemoryMgmtKey, L"DisablePagingExecutive", v))
+        tw.io_disable_paging_exec = (v == 1);
+
     return tw;
 }
 
 void apply_shell_tweaks_to_registry(const ShellTweakState& tw) {
     apply_explorer_tweaks_only(tw);
     apply_win11_annoyances_only(tw, nullptr, nullptr);
+    apply_io_tweaks_only(tw, nullptr, nullptr);
 }
 
 int run_applet_tweaks_shells(HINSTANCE hInst, const std::wstring&, int initial_tab) {
@@ -1103,13 +1417,13 @@ int run_applet_tweaks_shells(HINSTANCE hInst, const std::wstring&, int initial_t
 
     TsState st;
     st.hInst = hInst;
-    st.init_tab = (initial_tab >= 0 && initial_tab <= 2) ? initial_tab : 0;
-    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Classic Tweaks, Win11 Fixes & Multi-Shell Bridge",
+    st.init_tab = (initial_tab >= 0 && initial_tab <= 3) ? initial_tab : 0;
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Classic Tweaks, Win11 Fixes, I/O & Multi-Shell",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 836, 574, nullptr, nullptr, hInst, &st);
     install_pro_chrome(hwnd, hInst,
-        L"Classic Tweaks, Win11 Fixes & Multi-Shell Bridge",
-        L"Fix ucpd.sys, 24H2 SMB sharing, Open File warnings, Explorer tweaks & partner with any shell",
+        L"Classic Tweaks, Win11 Fixes, I/O & Multi-Shell",
+        L"Fix ucpd.sys, 24H2 SMB, Open File warnings, Disk/Network I/O tweaks & partner with any shell",
         false);
     SendMessageW(hwnd, WM_TS_APPLY_MODE, 0, 0);
     center_window(hwnd);

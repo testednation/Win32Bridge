@@ -2,7 +2,7 @@
 ; Compiles on Windows via: iscc /DMyAppVersion=1.1.0 installer\Win32Bridge.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.4.0"
+  #define MyAppVersion "2.5.0"
 #endif
 #ifndef StageX64
   #define StageX64 "..\stage-installer\x64"
