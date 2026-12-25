@@ -139,3 +139,5 @@ ctest --test-dir build-x64 -C Release --output-on-failure
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+**Mirrors:** [GitHub](https://github.com/testednation/Win32Bridge) · [GitLab](https://gitlab.com/ibay770/win32bridge) · [GitFlic](https://gitflic.ru/project/ibay770/win32bridge)
