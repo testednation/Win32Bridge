@@ -37,10 +37,23 @@ int run_applet_bluetooth_apps(HINSTANCE hInst, const std::wstring& uri, int init
 int run_applet_uwp_manager(HINSTANCE hInst, const std::wstring& uri);
 int run_applet_tweaks_shells(HINSTANCE hInst, const std::wstring& uri, int initial_tab);
 int run_applet_default_apps(HINSTANCE hInst, const std::wstring& uri);
+int run_applet_perf_net(HINSTANCE hInst, const std::wstring& uri, int initial_tab);
+int run_applet_rescue(HINSTANCE hInst, const std::wstring& uri, int initial_tab);
+int run_applet_powertools(HINSTANCE hInst, const std::wstring& uri, int initial_tab);
 
-// Classic Shell Tweaks registry helpers (used by Tweaks applet & portable .w32b profiles)
+// Classic Shell Tweaks, Perf/GPU, Update Policy, Context Verbs & Snapshot helpers
 ShellTweakState read_shell_tweaks_from_registry();
 void apply_shell_tweaks_to_registry(const ShellTweakState& tw);
+void read_perf_tweaks_from_registry(ShellTweakState& tw);
+void apply_perf_tweaks_to_registry(const ShellTweakState& tw, bool* out_needs_reboot = nullptr, bool* out_need_admin = nullptr);
+void read_update_policy_from_registry(ShellTweakState& tw);
+void apply_update_policy_to_registry(const ShellTweakState& tw, bool* out_need_admin = nullptr);
+void read_context_verbs_from_registry(ShellTweakState& tw);
+void apply_context_verbs_to_registry(const ShellTweakState& tw, bool* out_need_admin = nullptr);
+std::string get_snapshots_dir_utf8();
+void create_auto_safety_snapshot(const std::string& label);
+bool create_windows_restore_point(const std::wstring& description, std::wstring& out_msg);
+int apply_portable_profile_cli(const std::wstring& profile_path, bool silent);
 
 // Native Shell Flyouts (src/flyouts/)
 int run_flyout_network(HINSTANCE hInst, const std::wstring& uri);

@@ -1095,6 +1095,7 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     apply_ts_view_mode(st, hwnd);
                     break;
                 case ID_TW_APPLY: {
+                    create_auto_safety_snapshot("Before-Explorer-Tweaks");
                     ShellTweakState tw;
                     tw.classic_context_menu      = (SendMessageW(st->chk_ctx,    BM_GETCHECK, 0, 0) == BST_CHECKED);
                     tw.show_file_extensions      = (SendMessageW(st->chk_ext,    BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -1105,7 +1106,7 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     tw.show_clock_seconds        = (SendMessageW(st->chk_sec,    BM_GETCHECK, 0, 0) == BST_CHECKED);
                     tw.disable_aero_shake        = (SendMessageW(st->chk_shake,  BM_GETCHECK, 0, 0) == BST_CHECKED);
                     apply_explorer_tweaks_only(tw);
-                    SetWindowTextW(st->lbl_status, L"Applied selected Explorer tweaks. Click 'Restart Explorer' if you changed Context Menu or Clock Seconds.");
+                    SetWindowTextW(st->lbl_status, L"Applied Explorer tweaks (auto-snapshot saved). Click 'Restart Explorer' for Context Menu or Clock.");
                     break;
                 }
                 case ID_TW_RESTART_EXP:
@@ -1121,6 +1122,7 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     break;
                 }
                 case ID_FIX_APPLY: {
+                    create_auto_safety_snapshot("Before-Win11-Fixes");
                     ShellTweakState tw;
                     tw.disable_ucpd_driver       = (SendMessageW(st->chk_ucpd,     BM_GETCHECK, 0, 0) == BST_CHECKED);
                     tw.fix_win11_smb_sharing     = (SendMessageW(st->chk_smb,      BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -1136,9 +1138,9 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (need_adm && !st->is_admin) {
                         SetWindowTextW(st->lbl_status, L"Applied HKCU fixes (Open File Warning / Ads). Click 'Restart as Admin (UAC)' for ucpd.sys & SMB fixes.");
                     } else if (reboot) {
-                        SetWindowTextW(st->lbl_status, L"Applied Win11 fixes! Restart Windows once so ucpd.sys unloads cleanly.");
+                        SetWindowTextW(st->lbl_status, L"Applied Win11 fixes (auto-snapshot saved)! Restart Windows once so ucpd.sys unloads cleanly.");
                     } else {
-                        SetWindowTextW(st->lbl_status, L"Applied selected Windows 11 fixes cleanly (100% reversible).");
+                        SetWindowTextW(st->lbl_status, L"Applied selected Windows 11 fixes cleanly (auto-snapshot saved, 100% reversible).");
                     }
                     break;
                 }
@@ -1158,6 +1160,7 @@ LRESULT CALLBACK ts_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     DestroyWindow(hwnd);
                     break;
                 case ID_IO_APPLY: {
+                    create_auto_safety_snapshot("Before-IO-Tweaks");
                     ShellTweakState tw;
                     tw.io_disable_last_access  = (SendMessageW(st->chk_io_lastacc,  BM_GETCHECK, 0, 0) == BST_CHECKED);
                     tw.io_disable_8dot3        = (SendMessageW(st->chk_io_8dot3,    BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -1394,6 +1397,10 @@ ShellTweakState read_shell_tweaks_from_registry() {
     if (read_dword(HKEY_LOCAL_MACHINE, kMemoryMgmtKey, L"DisablePagingExecutive", v))
         tw.io_disable_paging_exec = (v == 1);
 
+    read_perf_tweaks_from_registry(tw);
+    read_update_policy_from_registry(tw);
+    read_context_verbs_from_registry(tw);
+
     return tw;
 }
 
@@ -1401,6 +1408,9 @@ void apply_shell_tweaks_to_registry(const ShellTweakState& tw) {
     apply_explorer_tweaks_only(tw);
     apply_win11_annoyances_only(tw, nullptr, nullptr);
     apply_io_tweaks_only(tw, nullptr, nullptr);
+    apply_perf_tweaks_to_registry(tw, nullptr, nullptr);
+    apply_update_policy_to_registry(tw, nullptr);
+    apply_context_verbs_to_registry(tw, nullptr);
 }
 
 int run_applet_tweaks_shells(HINSTANCE hInst, const std::wstring&, int initial_tab) {

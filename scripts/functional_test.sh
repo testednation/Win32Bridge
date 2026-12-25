@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VER="${1:-v2.5.0}"
+VER="${1:-v3.0.0}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
@@ -27,9 +27,21 @@ test -f "$GUI_EXE"
 test -f "$DISP_EXE"
 echo "[PASS] Found $(basename "$GUI_EXE") and $(basename "$DISP_EXE")"
 
-echo "=== [2/4] Running Win32Bridge --self-test under Wine64 ==="
+echo "=== [2/4] Running Win32Bridge --self-test & --apply-profile --silent under Wine64 ==="
 "$WINE" "$GUI_EXE" --self-test
 echo "[PASS] Win32Bridge --self-test exited 0"
+
+PROF_OUT="$TMP_STAGE/usb_deploy.w32b"
+cat > "$PROF_OUT" <<'EOF'
+[General]
+simple_mode=1
+[Tweaks]
+show_file_extensions=1
+perf_disable_gamedvr=1
+ctx_open_cmd_here=1
+EOF
+"$WINE" "$GUI_EXE" --apply-profile "Z:$(echo "$PROF_OUT" | sed 's|/|\\|g')" --silent
+echo "[PASS] Win32Bridge --apply-profile --silent exited 0"
 
 echo "=== [3/4] Running msdispatch CLI & Routing Functional Tests under Wine64 ==="
 "$WINE" "$DISP_EXE" --noop
@@ -66,20 +78,28 @@ smoke_gui() {
     "
 }
 
-smoke_gui "Hub (Colorful Simple Mode)"      "--simple"            "Win32Bridge v2.5.0"
-smoke_gui "Hub (Advanced Mode)"             "--advanced"          "Win32Bridge v2.5.0"
-smoke_gui "Wi-Fi & Network Manager"         "--applet wifi"       "Wi-Fi"
-smoke_gui "Win11 Annoyances & Fixes"        "--applet fixes"      "Win11 Fixes"
-smoke_gui "Disk & Network I/O Tweaks"       "--applet io"         "Win11 Fixes"
-smoke_gui "Multi-Shell Companion Bridge"    "--applet shells"     "Multi-Shell"
-smoke_gui "Classic Explorer Tweaks"         "--applet tweaks"     "Multi-Shell"
-smoke_gui "UWP Component Manager"           "--applet uwp"        "UWP"
-smoke_gui "Clipboard History"               "--applet clipboard"  "Clipboard"
-smoke_gui "Virtual Desktops & Switcher"     "--applet desktops"   "Virtual Desktops"
-smoke_gui "Sound & VU Mixer"                "--applet sound"      "Sound"
-smoke_gui "Display, HDR & DPI"              "--applet display"    "Display"
-smoke_gui "Default Apps Manager"            "--applet defaultapps" "Default Apps"
-smoke_gui "Sound Recorder (WAV)"            "--applet recorder"   "Sound Recorder"
+smoke_gui "Hub (Colorful Simple Mode)"        "--simple"             "Win32Bridge v3.0.0"
+smoke_gui "Hub (Advanced Mode — 30 Tools)"    "--advanced"           "Win32Bridge v3.0.0"
+smoke_gui "Wi-Fi & Network Manager"           "--applet wifi"        "Wi-Fi"
+smoke_gui "Win11 Annoyances & Fixes"          "--applet fixes"       "Win11 Fixes"
+smoke_gui "Disk & Network I/O Tweaks"         "--applet io"          "Win11 Fixes"
+smoke_gui "Multi-Shell Companion Bridge"      "--applet shells"      "Multi-Shell"
+smoke_gui "Performance, DNS & GPU Latency"    "--applet perf"        "Performance, DNS"
+smoke_gui "Power Plans & SMART Drive Health"  "--applet power"       "Performance, DNS"
+smoke_gui "Windows Rescue & Cache Cleaner"    "--applet rescue"      "Rescue, Cleaner"
+smoke_gui "Snapshots & Rollback History"      "--applet snapshots"   "Rescue, Cleaner"
+smoke_gui "Classic Disk Space Analyzer"       "--applet diskspace"   "Disk Space"
+smoke_gui "Context Menu & Classic Verbs"      "--applet contextmenu" "Disk Space"
+smoke_gui "Classic Local Accounts"            "--applet accounts"    "Disk Space"
+smoke_gui "Windows Update Policy Controller"  "--applet update"      "Windows Update"
+smoke_gui "Apps & Autoruns-Lite"              "--applet apps"        "Autoruns-Lite"
+smoke_gui "UWP Component Manager"             "--applet uwp"         "UWP"
+smoke_gui "Clipboard History"                 "--applet clipboard"   "Clipboard"
+smoke_gui "Virtual Desktops & Switcher"       "--applet desktops"    "Virtual Desktops"
+smoke_gui "Sound & VU Mixer"                  "--applet sound"       "Sound"
+smoke_gui "Display, HDR & DPI"                "--applet display"     "Display"
+smoke_gui "Default Apps Manager"              "--applet defaultapps" "Default Apps"
+smoke_gui "Sound Recorder (WAV)"              "--applet recorder"    "Sound Recorder"
 
 rm -rf "$TMP_STAGE"
 echo "=== ALL WIN32BRIDGE ${VER} FUNCTIONAL TESTS PASSED! ==="

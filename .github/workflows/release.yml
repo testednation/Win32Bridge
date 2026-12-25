@@ -31,7 +31,7 @@ jobs:
       - name: Cross-compile Win64, Win32 & WinXP SP3 via MinGW-w64 + PE Audit
         run: |
           chmod +x scripts/build_all.sh
-          ./scripts/build_all.sh "${GITHUB_REF_NAME:-v2.5.0}"
+          ./scripts/build_all.sh "${GITHUB_REF_NAME:-v3.0.0}"
 
       - name: Upload MinGW artifacts
         uses: actions/upload-artifact@v4
@@ -63,7 +63,7 @@ jobs:
       - name: Package MSVC portable zip (versioned filenames)
         shell: pwsh
         run: |
-          $ver = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME } else { 'v2.5.0' }
+          $ver = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME } else { 'v3.0.0' }
           New-Item -ItemType Directory -Force -Path dist/stage | Out-Null
           Copy-Item build-${{ matrix.arch }}/Release/msdispatch.exe "dist/stage/msdispatch-$ver-${{ matrix.suffix }}.exe"
           Copy-Item build-${{ matrix.arch }}/Release/Win32Bridge.exe "dist/stage/Win32Bridge-$ver-${{ matrix.suffix }}.exe"
@@ -104,7 +104,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $verTag = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '2.5.0' }
+          $verTag = if ($env:GITHUB_REF_NAME -like 'v*') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '3.0.0' }
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) {
             choco install innosetup -y --no-progress

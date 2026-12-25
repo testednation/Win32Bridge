@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(Win32Bridge VERSION 2.5.0 LANGUAGES C CXX)
+project(Win32Bridge VERSION 3.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,7 @@ add_library(w32b_core STATIC
     src/core/uwp_manager.cpp
     src/core/shells.cpp
     src/core/profile.cpp
+    src/core/snapshot.cpp
 )
 target_include_directories(w32b_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -124,6 +125,9 @@ if(WIN32)
         src/applets/applet_uwp_manager.cpp
         src/applets/applet_tweaks_shells.cpp
         src/applets/applet_default_apps.cpp
+        src/applets/applet_perf_net.cpp
+        src/applets/applet_rescue.cpp
+        src/applets/applet_powertools.cpp
         src/flyouts/flyout_network.cpp
         src/flyouts/flyout_quickcontrols.cpp
         src/flyouts/flyout_projection.cpp

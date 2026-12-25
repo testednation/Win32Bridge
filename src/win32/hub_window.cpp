@@ -276,14 +276,15 @@ enum HubCtrlId {
     ID_REG_LIST = 414,
     ID_BTN_PROF_EXPORT = 415,
     ID_BTN_PROF_IMPORT = 416,
+    ID_BTN_SNAPSHOTS   = 417,
 };
 
 static const SimpleActionPill kSimplePills[] = {
     {L"Enable Win32Bridge (1-Click Safe Setup)",
      L"Saves a backup snapshot first, activates classic Win32 links for your user account, and starts the taskbar tray icon.",
      ID_SIMPLE_ENABLE, RGB(16, 138, 86), RGB(255, 255, 255)},
-    {L"More Tools & Advanced Settings (26 Tools) >>",
-     L"Switch to Advanced Mode for ScreenClip, Clipboard History, Virtual Desktops, Defender, Privacy, 175+ URI routes, Themes & .w32b Profiles.",
+    {L"More Tools & Advanced Settings (30 Tools) >>",
+     L"Switch to Advanced Mode for Performance/DNS/Power, Rescue & Snapshots, Disk Space, Context Menu, Local Accounts, ScreenClip, Clipboard & 175+ URI routes.",
      ID_SIMPLE_TO_ADV, RGB(79, 70, 229), RGB(255, 255, 255)},
 };
 
@@ -292,7 +293,7 @@ struct LaunchTile {
     const char* applet_id;
     const wchar_t* uri_hint;
     const wchar_t* tooltip;
-    int group_idx; // 0 = Settings & Shells (5x2), 1 = Quick Popups (4x2), 2 = Classic Apps (4x2)
+    int group_idx; // 0 = Settings & Shells (5x2), 1 = Quick Popups & Perf (5x2), 2 = Classic Apps & Power Tools (5x2)
 };
 
 static const LaunchTile kLaunchTiles[] = {
@@ -304,13 +305,13 @@ static const LaunchTile kLaunchTiles[] = {
     {L"Display && HDR/DPI",       "display",         L"ms-settings:display",
      L"Change monitor resolution/Hz, toggle HDR, adjust per-monitor DPI scaling, and slide Night Light warmth.\nReplaces: ms-settings:display & nightlight", 0},
     {L"Windows Update",           "update",          L"ms-settings:windowsupdate",
-     L"Check for Windows updates manually, inspect update history, or install pending updates via classic WUA.\nReplaces: ms-settings:windowsupdate", 0},
+     L"Manual WUA updates, version pinning (TargetReleaseVersion), pause updates 35/365d & block forced auto-reboots.\nReplaces: ms-settings:windowsupdate", 0},
     {L"Privacy Controls",         "privacy",         L"ms-settings:privacy",
      L"Turn Camera, Microphone, Location, Contacts, and Advertising ID permissions on or off with clear checkboxes.\nReplaces: ms-settings:privacy-*", 0},
     {L"Bluetooth && Devices",     "bluetooth",       L"ms-settings:bluetooth",
      L"View paired Bluetooth devices and MAC addresses, remove old pairings, or jump straight to classic bthprops.cpl.\nReplaces: ms-settings:bluetooth", 0},
-    {L"Apps && Startup",          "apps",            L"ms-settings:appsfeatures",
-     L"Search installed desktop programs to uninstall quickly, and disable unwanted Windows login Startup entries.\nReplaces: ms-settings:appsfeatures & startupapps", 0},
+    {L"Apps && Autoruns",         "apps",            L"ms-settings:appsfeatures",
+     L"Search installed desktop programs to uninstall quickly, plus Autoruns-Lite for Run/Startup/Services with safe reversible disable.\nReplaces: ms-settings:appsfeatures & startupapps", 0},
     {L"Default Apps",             "defaultapps",     L"ms-settings:defaultapps",
      L"Inspect file & protocol handlers (.pdf, .png, .mp4, http, mailto) and assign any Win32 .exe directly.\nReplaces: ms-settings:defaultapps", 0},
     {L"Tweaks, Fixes && I/O",     "tweaks",          L"ms-settings:personalization",
@@ -318,7 +319,7 @@ static const LaunchTile kLaunchTiles[] = {
     {L"Multi-Shell Bridge",       "shells",          L"ms-settings:personalization-start",
      L"Partner with ANY shell: Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo, Blackbox, LiteStep, or Custom .exe!", 0},
 
-    // Group 1: Quick Popups / Shell Flyouts (4x2 = 8 tiles)
+    // Group 1: Quick Popups, Performance, Power & Rescue (5x2 = 10 tiles)
     {L"Available Networks",       "flyout-net",      L"ms-availablenetworks:",
      L"Compact popup above the taskbar clock for quick Wi-Fi connecting/disconnecting.\nHotkey: Ctrl+Alt+N", 1},
     {L"Quick Controls && Log",    "flyout-controls", L"ms-actioncenter:",
@@ -327,16 +328,20 @@ static const LaunchTile kLaunchTiles[] = {
      L"Switch between PC screen only, Duplicate, Extend, or Second screen only (keys 1-4).\nHotkey: Ctrl+Alt+P", 1},
     {L"ScreenClip && Annotate",   "flyout-clip",     L"ms-screenclip:",
      L"Drag any region to copy + open native GDI Annotator (Pen, Highlight, Arrow, Box, Redact, Undo, PNG/BMP).\nHotkey: Ctrl+Alt+S", 1},
+    {L"Perf, DNS && GPU",         "perf",            L"ms-settings:network",
+     L"1-click DNS Quick-Switcher (Cloudflare/Quad9/Google/AdGuard), Nagle TCP tweaks, MPO/GameDVR/Mouse/HAGS latency tweaks.", 1},
     {L"Clipboard History",        "clipboard",       L"ms-settings:clipboard",
      L"Searchable multi-item clipboard history with Pin/Unpin and instant paste into your previous window.\nHotkey: Ctrl+Alt+V", 1},
     {L"Virtual Desktops",         "desktops",        L"ms-taskswitcher:",
      L"Instant Win32 window & Virtual Desktop switcher replacing the UWP Task View overlay.\nHotkey: Ctrl+Alt+T", 1},
     {L"Emoji && Symbols",         "flyout-emoji",    L"ms-inputapp:",
      L"Search and insert emojis, arrows, math symbols, and currency signs into any app.\nHotkey: Ctrl+Alt+E", 1},
-    {L"Power && Battery",         "__power__",       L"control.exe powercfg.cpl",
-     L"Switch power plans, sleep timers, lid-close actions, and battery settings (powercfg.cpl).", 1},
+    {L"Power && SMART",           "power",           L"ms-settings:powersleep",
+     L"Power Plan switcher, Ultimate Performance unlocker, USB Selective Suspend, Hibernate toggle & SMART Drive Health inspector.", 1},
+    {L"Rescue && Snapshots",      "rescue",          L"ms-settings:troubleshoot",
+     L"1-click Icon/Thumb Cache rebuild, Print Spooler reset, Temp/Shader cleaner, SFC/DISM, Restore Point & .w32b Snapshot Rollback History.", 1},
 
-    // Group 2: Classic Built-in Apps (4x2 = 8 tiles)
+    // Group 2: Classic Built-in Apps & Power Tools (5x2 = 10 tiles)
     {L"Windows Defender",         "defender",        L"ms-windows-defender:",
      L"View Defender real-time status & signatures via WMI, and run Quick Scans, Full Scans, or updates.\nReplaces: ms-windows-defender:", 2},
     {L"Clock && Timer",           "clock",           L"ms-clock:",
@@ -345,12 +350,16 @@ static const LaunchTile kLaunchTiles[] = {
      L"Search, install, list, and upgrade Windows software via winget without Microsoft Store.\nReplaces: ms-windows-store:", 2},
     {L"Native Photo Viewer",      "photos",          L"ms-photos:",
      L"Instant image viewer for PNG, JPG, BMP, GIF, TIFF, WebP with zoom, fit, and 90-degree rotate.\nReplaces: ms-photos:", 2},
+    {L"Disk Space Analyzer",      "diskspace",       L"ms-settings:storagesense",
+     L"Mini WinDirStat pure-GDI folder & file size analyzer with proportional usage bar and Recycle Bin cleanup.\nReplaces: ms-settings:storagesense", 2},
     {L"Safe MFT Search",          "search",          L"search-ms:",
      L"Fast local file & NTFS MFT search that strictly blocks dangerous remote SMB/UNC search-ms: links.\nReplaces: search-ms:", 2},
     {L"Sound Recorder (WAV)",     "recorder",        L"ms-soundrecorder:",
      L"Pure Win32 44.1 kHz 16-bit PCM WAV microphone recorder with live VU bar & playback.\nReplaces: ms-soundrecorder:", 2},
     {L"Webcam Snapshot",          "camera",          L"ms-camera:",
      L"Pure Win32 avicap32 webcam live preview and instant BMP photo capture (XP SP3 to Win11).\nReplaces: ms-camera:", 2},
+    {L"Context && Accounts",      "contextmenu",     L"ms-settings:accounts",
+     L"Right-Click Context Menu Manager (CMD Here, Copy Path, SHA-256, Take Ownership, Shell Extensions) & Local User Accounts (works on Home!).", 2},
     {L"Classic Control Panel",    "__cpl__",         L"control.exe",
      L"Opens the classic Windows Control Panel directly (control.exe).", 2},
 };
@@ -416,7 +425,7 @@ void update_view_visibility(HubState* st, HWND hwnd) {
         toggle(st->tab2_ctrls, false);
         toggle(st->adv_hdr_ctrls, false);
         toggle(st->simple_ctrls, true);
-        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v2.5");
+        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v3.0");
         if (st->lbl_hdr_sub)   SetWindowTextW(st->lbl_hdr_sub, L"Simple, classic Windows controls — 100% safe & reversible.");
         if (st->btn_qhelp)       SetWindowPos(st->btn_qhelp, nullptr, 744, 19, 76, 32, SWP_NOZORDER | SWP_NOACTIVATE);
         if (st->btn_mode_toggle) {
@@ -424,7 +433,7 @@ void update_view_visibility(HubState* st, HWND hwnd) {
             SetWindowTextW(st->btn_mode_toggle, L"Advanced Mode >>");
         }
         SendMessageW(st->status, SB_SETTEXTW, 0,
-                     reinterpret_cast<LPARAM>(L"Simple Mode (Beginner Friendly) — Hover any card for tips, or click 'Advanced Mode >>' for all 26 tools."));
+                     reinterpret_cast<LPARAM>(L"Simple Mode (Beginner Friendly) — Hover any card for tips, or click 'Advanced Mode >>' for all 30 tools."));
     } else {
         toggle(st->simple_ctrls, false);
         toggle(st->adv_hdr_ctrls, true);
@@ -434,8 +443,8 @@ void update_view_visibility(HubState* st, HWND hwnd) {
         toggle(st->tab0_ctrls, idx == 0);
         toggle(st->tab1_ctrls, idx == 1);
         toggle(st->tab2_ctrls, idx == 2);
-        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v2.5 — Control Center");
-        if (st->lbl_hdr_sub)   SetWindowTextW(st->lbl_hdr_sub, L"All 26 Win32 tools, 175+ ms-* routes, multi-shell bridge & portable profiles.");
+        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v3.0 — Control Center");
+        if (st->lbl_hdr_sub)   SetWindowTextW(st->lbl_hdr_sub, L"All 30 Win32 tools, 175+ ms-* routes, multi-shell bridge & portable profiles.");
         if (st->btn_mode_toggle) {
             SetWindowPos(st->btn_mode_toggle, nullptr, 496, 19, 108, 32, SWP_NOZORDER | SWP_NOACTIVATE);
             SetWindowTextW(st->btn_mode_toggle, L"Simple Mode");
@@ -581,15 +590,15 @@ void edit_selected_route_override(HubState* st, HWND hwnd) {
 
 void show_beginner_guide(HWND hwnd) {
     MessageBoxW(hwnd,
-        L"Welcome to Win32Bridge v2.5.0!\n\n"
+        L"Welcome to Win32Bridge v3.0.0!\n\n"
         L"SIMPLE MODE vs ADVANCED MODE:\n"
         L"- Simple Mode shows only the 6 everyday essentials — clean, safe, and clutter-free.\n"
         L"- Key applets (Wi-Fi, UWP Bloat Cleaner, Classic Tweaks & Shells) also open in Beginner Safe View with a 1-click 'Advanced >>' button whenever you want power-user controls.\n"
-        L"- Click 'Advanced Mode >>' anytime to unlock all 26 classic tools, 175+ ms-* routes, custom overrides, Theme Engine, and portable .w32b profiles.\n\n"
+        L"- Click 'Advanced Mode >>' anytime to unlock all 30 classic tools, 175+ ms-* routes, custom overrides, Theme Engine, and portable .w32b profiles.\n\n"
         L"WI-FI TIP ON WINDOWS 11 24H2+:\n"
         L"If Wi-Fi networks don't appear, open 'Wi-Fi & Internet' and click 'Fix Win11 Wi-Fi Scan'.\n\n"
         L"100% REVERSIBLE: Restore Windows defaults anytime from Advanced Mode -> Tab 3.",
-        L"Win32Bridge v2.5.0 — Beginner Guide", MB_OK | MB_ICONINFORMATION);
+        L"Win32Bridge v3.0.0 — Beginner Guide", MB_OK | MB_ICONINFORMATION);
 }
 
 void draw_simple_card(const DRAWITEMSTRUCT* dis, HubState* st, const SimpleCard& card) {
@@ -706,7 +715,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
             // --- Executive Deep-Navy Header Banner with Embedded Icon & Dark-Slate Pill Buttons ---
-            HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge v2.5",
+            HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge v3.0",
                 WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP | SS_NOPREFIX, 72, 12, 418, 26, hwnd, nullptr, st->hInst, nullptr);
             HWND lbl_sub = CreateWindowExW(0, L"STATIC",
                 L"Simple, classic Windows controls — 100% safe & reversible.",
@@ -735,7 +744,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->adv_hdr_ctrls = {btn_qenable, btn_qtray, btn_qshells, btn_quwp};
 
             add_tooltip(st->tip, hwnd, st->btn_mode_toggle,
-                L"Switch anytime between Simple Mode (6 everyday tools) and Advanced Mode (all 26 tools, 175+ routes, overrides & profiles).");
+                L"Switch anytime between Simple Mode (6 everyday tools) and Advanced Mode (all 30 tools, 175+ routes, overrides & profiles).");
             add_tooltip(st->tip, hwnd, btn_qenable,
                 L"One-click setup: registers Win32Bridge for ms-settings:, taskbar flyouts, and inbox apps (current user only).");
             add_tooltip(st->tip, hwnd, btn_qtray,
@@ -788,36 +797,36 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
 
             HWND s_tipbox = CreateWindowExW(0, L"STATIC",
-                L"Everything is 100% safe & reversible. Hover any card for a plain-English tip, or switch to Advanced Mode anytime for all 26 tools.",
+                L"Everything is 100% safe & reversible with automatic rollback snapshots. Switch to Advanced Mode anytime for all 30 tools.",
                 WS_CHILD | SS_NOPREFIX, 20, 578, 944, 24, hwnd, nullptr, st->hInst, nullptr);
             st->simple_ctrls.push_back(s_tipbox);
 
             // ================================================================
-            // ADVANCED MODE VIEW (3 Tabs: 26 Flat-Modern Tiles, 175+ Routes, Setup)
+            // ADVANCED MODE VIEW (3 Tabs: 30 Flat-Modern Tiles, 175+ Routes, Setup)
             // ================================================================
             st->tab = CreateWindowExW(0, WC_TABCONTROLW, L"",
                 WS_CHILD | WS_CLIPSIBLINGS,
                 12, 78, 952, 544, hwnd, reinterpret_cast<HMENU>(ID_TAB), st->hInst, nullptr);
             TCITEMW ti = {};
             ti.mask = TCIF_TEXT;
-            ti.pszText = const_cast<wchar_t*>(L"1. Launchpad (26 Classic Tools)");
+            ti.pszText = const_cast<wchar_t*>(L"1. Launchpad (30 Classic Tools)");
             TabCtrl_InsertItem(st->tab, 0, &ti);
             ti.pszText = const_cast<wchar_t*>(L"2. All ms-* Routes && Custom Overrides");
             TabCtrl_InsertItem(st->tab, 1, &ti);
-            ti.pszText = const_cast<wchar_t*>(L"3. Setup, Theme, Registry && .w32b Profiles");
+            ti.pszText = const_cast<wchar_t*>(L"3. Setup, Theme, Snapshots && .w32b Profiles");
             TabCtrl_InsertItem(st->tab, 2, &ti);
 
             st->status = CreateWindowExW(0, STATUSCLASSNAMEW,
-                L"Win32Bridge v2.5.0 — Ready.",
+                L"Win32Bridge v3.0.0 — Ready.",
                 WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                 0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(ID_STATUS), st->hInst, nullptr);
 
-            // --- Tab 0: 26-Tile Flat-Modern Launchpad ---
+            // --- Tab 0: 30-Tile Flat-Modern Launchpad ---
             HWND grp0 = CreateWindowExW(0, L"BUTTON", L"System, Settings, Tweaks && Multi-Shell  (Replaces Windows Settings app)",
                 WS_CHILD | BS_GROUPBOX, 26, 112, 924, 152, hwnd, nullptr, st->hInst, nullptr);
-            HWND grp1 = CreateWindowExW(0, L"BUTTON", L"Quick Popups && Taskbar Flyouts  (Clipboard, Desktops, Annotating ScreenClip, Quick Controls)",
+            HWND grp1 = CreateWindowExW(0, L"BUTTON", L"Quick Popups, Performance, Power && Rescue  (Flyouts, DNS/GPU, SMART && Snapshots)",
                 WS_CHILD | BS_GROUPBOX, 26, 272, 924, 152, hwnd, nullptr, st->hInst, nullptr);
-            HWND grp2 = CreateWindowExW(0, L"BUTTON", L"Classic Built-in Apps  (Replaces Microsoft Store / UWP Inbox Apps)",
+            HWND grp2 = CreateWindowExW(0, L"BUTTON", L"Classic Built-in Apps && Power Tools  (Disk Space, Context Menu, Local Accounts && Inbox Apps)",
                 WS_CHILD | BS_GROUPBOX, 26, 432, 924, 152, hwnd, nullptr, st->hInst, nullptr);
             st->tab0_ctrls.push_back(grp0);
             st->tab0_ctrls.push_back(grp1);
@@ -825,10 +834,10 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
             int g_counts[3] = {0, 0, 0};
             const int g_top[3]  = {136, 296, 456};
-            const int g_cols[3] = {5, 4, 4};
-            const int g_bw[3]   = {170, 214, 214};
+            const int g_cols[3] = {5, 5, 5};
+            const int g_bw[3]   = {170, 170, 170};
             const int g_bh[3]   = {52, 52, 52};
-            const int g_gapx[3] = {10, 12, 12};
+            const int g_gapx[3] = {10, 10, 10};
             const int g_gapy[3] = {10, 10, 10};
 
             const int count = static_cast<int>(sizeof(kLaunchTiles) / sizeof(kLaunchTiles[0]));
@@ -921,9 +930,11 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return h;
             };
             mk_btn(ID_BTN_PROF_EXPORT, L"Export .w32b Profile...",
-                   L"Saves all your protocol routes, custom overrides, preferred shell, theme, and Explorer tweaks into a single portable .w32b bundle.", 298, 197, 172);
+                   L"Saves all routes, overrides, preferred shell, theme, Win11 fixes, I/O, GPU, Update & Context tweaks into one portable .w32b bundle.", 298, 197, 172);
             mk_btn(ID_BTN_PROF_IMPORT, L"Import .w32b Profile...",
-                   L"Loads a previously exported .w32b profile on this or another PC and applies your config & Explorer tweaks.", 478, 197, 172);
+                   L"Loads a previously exported .w32b profile on this or another PC (auto-saves a rollback snapshot first!).", 478, 197, 172);
+            mk_btn(ID_BTN_SNAPSHOTS,   L"Snapshots && Rollback History...",
+                   L"View all automatic & manual .w32b rollback snapshots and restore any previous state in 1 click.", 658, 197, 214);
 
             mk_btn(ID_BTN_INSTALL,     L"Apply && Install HKCU Handlers",
                    L"Saves a backup snapshot first, then enables the checked protocol groups above for your user account (no Admin needed).", 28, 236, 225);
@@ -991,7 +1002,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
             }
 
-            // Advanced Mode 26 flat-modern tiles with colored category accent stripes
+            // Advanced Mode 30 flat-modern tiles with colored category accent stripes
             const int adv_count = static_cast<int>(sizeof(kLaunchTiles) / sizeof(kLaunchTiles[0]));
             if (id >= ID_BTN_BASE && id < ID_BTN_BASE + adv_count) {
                 const auto& tile = kLaunchTiles[id - ID_BTN_BASE];
@@ -1182,16 +1193,21 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (GetOpenFileNameW(&ofn)) {
                     PortableProfile prof;
                     if (load_portable_profile_file(wide_to_utf8(file), prof)) {
+                        create_auto_safety_snapshot("Before-Profile-Import");
                         st->cfg = prof.config;
                         save_config_file(get_config_path_utf8(), st->cfg);
                         apply_shell_tweaks_to_registry(prof.tweaks);
                         sync_checks_from_config(st);
                         apply_window_theme(hwnd, st->cfg.theme_mode);
                         populate_routes(st, "");
-                        MessageBoxW(hwnd, L"Imported .w32b profile and applied configuration + Explorer tweaks!",
+                        MessageBoxW(hwnd, L"Imported .w32b profile and applied all configuration & tweaks!\nAn automatic rollback snapshot was saved first.",
                                     L"Win32Bridge Profile Import", MB_OK | MB_ICONINFORMATION);
                     }
                 }
+                return 0;
+            }
+            if (id == ID_BTN_SNAPSHOTS) {
+                launch_sibling_exe(L"Win32Bridge.exe", L"--applet snapshots");
                 return 0;
             }
             if (id == ID_BTN_UNINSTALL) {
@@ -1258,7 +1274,7 @@ int run_hub_window(HINSTANCE hInst, int force_mode) {
     st.force_mode = force_mode;
 
     HWND hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"Win32Bridge v2.5.0 — Classic Win32 Control Center & Multi-Shell Suite",
+        0, wc.lpszClassName, L"Win32Bridge v3.0.0 — Classic Win32 Control Center & Multi-Shell Suite",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 992, 690,
         nullptr, nullptr, hInst, &st);

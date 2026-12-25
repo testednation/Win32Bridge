@@ -47,10 +47,14 @@ struct InstalledApp {
 };
 
 struct StartupItem {
+    enum Kind { RegRun, DisabledRun, StartupFile, SchedTask, UserService };
+    Kind kind = RegRun;
     HKEY root = HKEY_CURRENT_USER;
     std::wstring subkey;
     std::wstring name;
+    std::wstring scope;
     std::wstring command;
+    bool disabled = false;
 };
 
 struct BtAppsState {
@@ -209,9 +213,17 @@ void reload_apps(BtAppsState* st) {
     populate_apps(st, "");
 }
 
-void scan_startup_hive(HKEY root, const wchar_t* scope, const wchar_t* path, std::vector<StartupItem>& out, HWND lv) {
+const wchar_t* kDisabledRunBackup = L"Software\\Win32Bridge\\DisabledStartup";
+
+void add_startup_row(HWND lv, std::vector<StartupItem>& out, const StartupItem& si) {
+    out.push_back(si);
+    lv_add_row(lv, {si.name, si.scope, si.disabled ? L"Disabled" : L"Enabled", si.command});
+}
+
+void scan_startup_hive(HKEY root, const wchar_t* scope, const wchar_t* path, StartupItem::Kind kind, bool is_dis,
+                       std::vector<StartupItem>& out, HWND lv) {
     HKEY hk = nullptr;
-    if (RegOpenKeyExW(root, path, 0, KEY_READ, &hk) != ERROR_SUCCESS) return;
+    if (RegOpenKeyExW(root, path, 0, native_reg_sam(KEY_READ), &hk) != ERROR_SUCCESS) return;
     wchar_t name[256];
     BYTE data[1024];
     for (DWORD i = 0; ; ++i) {
@@ -219,12 +231,74 @@ void scan_startup_hive(HKEY root, const wchar_t* scope, const wchar_t* path, std
         if (RegEnumValueW(hk, i, name, &nsz, nullptr, &type, data, &dsz) != ERROR_SUCCESS) break;
         if (type == REG_SZ || type == REG_EXPAND_SZ) {
             StartupItem si;
+            si.kind = kind;
             si.root = root;
             si.subkey = path;
             si.name = name;
+            si.scope = scope;
             si.command = reinterpret_cast<wchar_t*>(data);
-            out.push_back(si);
-            lv_add_row(lv, {si.name, scope, si.command});
+            si.disabled = is_dis;
+            add_startup_row(lv, out, si);
+        }
+    }
+    RegCloseKey(hk);
+}
+
+void scan_startup_folder(const wchar_t* env_path, const wchar_t* scope, std::vector<StartupItem>& out, HWND lv) {
+    wchar_t dir[MAX_PATH * 2] = {};
+    if (!ExpandEnvironmentStringsW(env_path, dir, MAX_PATH * 2 - 1)) return;
+    std::wstring pat = std::wstring(dir) + L"\\*";
+    WIN32_FIND_DATAW fd = {};
+    HANDLE h = FindFirstFileW(pat.c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        if (_wcsicmp(fd.cFileName, L"desktop.ini") == 0) continue;
+        StartupItem si;
+        si.kind = StartupItem::StartupFile;
+        si.name = fd.cFileName;
+        si.scope = scope;
+        si.command = std::wstring(dir) + L"\\" + fd.cFileName;
+        size_t len = si.name.size();
+        si.disabled = (len > 9 && _wcsicmp(si.name.c_str() + len - 9, L".disabled") == 0);
+        add_startup_row(lv, out, si);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+
+void scan_third_party_services(std::vector<StartupItem>& out, HWND lv) {
+    HKEY hk = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services", 0,
+                      native_reg_sam(KEY_READ | KEY_ENUMERATE_SUB_KEYS), &hk) != ERROR_SUCCESS) return;
+    wchar_t sub[256];
+    int added = 0;
+    for (DWORD i = 0; added < 40; ++i) {
+        DWORD sz = 255;
+        if (RegEnumKeyExW(hk, i, sub, &sz, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        HKEY sk = nullptr;
+        if (RegOpenKeyExW(hk, sub, 0, native_reg_sam(KEY_READ), &sk) == ERROR_SUCCESS) {
+            DWORD st_val = 99, svc_type = 0, cb = sizeof(DWORD), tp = 0;
+            RegQueryValueExW(sk, L"Start", nullptr, &tp, reinterpret_cast<LPBYTE>(&st_val), &cb);
+            cb = sizeof(DWORD);
+            RegQueryValueExW(sk, L"Type", nullptr, &tp, reinterpret_cast<LPBYTE>(&svc_type), &cb);
+            std::wstring img = read_sz(sk, L"ImagePath");
+            RegCloseKey(sk);
+            // Only show user-mode non-Microsoft services (auto or disabled)
+            if ((svc_type & 0x30) != 0 && (st_val == 2 || st_val == 4) && !img.empty()) {
+                std::string low = to_lower_ascii(wide_to_utf8(img));
+                if (low.find("\\windows\\system32\\") == std::string::npos &&
+                    low.find("%systemroot%\\system32\\") == std::string::npos &&
+                    low.find("svchost.exe") == std::string::npos) {
+                    StartupItem si;
+                    si.kind = StartupItem::UserService;
+                    si.name = sub;
+                    si.scope = L"Service";
+                    si.command = img;
+                    si.disabled = (st_val == 4);
+                    add_startup_row(lv, out, si);
+                    ++added;
+                }
+            }
         }
     }
     RegCloseKey(hk);
@@ -233,8 +307,12 @@ void scan_startup_hive(HKEY root, const wchar_t* scope, const wchar_t* path, std
 void reload_startup(BtAppsState* st) {
     ListView_DeleteAllItems(st->lv_startup);
     st->startup_rows.clear();
-    scan_startup_hive(HKEY_CURRENT_USER,  L"HKCU\\Run", L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", st->startup_rows, st->lv_startup);
-    scan_startup_hive(HKEY_LOCAL_MACHINE, L"HKLM\\Run", L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", st->startup_rows, st->lv_startup);
+    scan_startup_hive(HKEY_CURRENT_USER,  L"HKCU\\Run",      L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",     StartupItem::RegRun, false, st->startup_rows, st->lv_startup);
+    scan_startup_hive(HKEY_CURRENT_USER,  L"HKCU\\RunOnce",  L"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", StartupItem::RegRun, false, st->startup_rows, st->lv_startup);
+    scan_startup_hive(HKEY_LOCAL_MACHINE, L"HKLM\\Run",      L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",     StartupItem::RegRun, false, st->startup_rows, st->lv_startup);
+    scan_startup_hive(HKEY_CURRENT_USER,  L"HKCU\\Run (Off)",kDisabledRunBackup,                                       StartupItem::DisabledRun, true, st->startup_rows, st->lv_startup);
+    scan_startup_folder(L"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup", L"Startup Dir", st->startup_rows, st->lv_startup);
+    scan_third_party_services(st->startup_rows, st->lv_startup);
 }
 
 void switch_tab(BtAppsState* st, int idx) {
@@ -261,7 +339,7 @@ LRESULT CALLBACK bt_apps_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             ti.mask = TCIF_TEXT;
             ti.pszText = const_cast<wchar_t*>(L"Bluetooth && Devices"); TabCtrl_InsertItem(st->tab, 0, &ti);
             ti.pszText = const_cast<wchar_t*>(L"Installed Apps && Uninstaller"); TabCtrl_InsertItem(st->tab, 1, &ti);
-            ti.pszText = const_cast<wchar_t*>(L"Startup Programs (Run Keys)"); TabCtrl_InsertItem(st->tab, 2, &ti);
+            ti.pszText = const_cast<wchar_t*>(L"Autoruns-Lite (Startup && Services)"); TabCtrl_InsertItem(st->tab, 2, &ti);
 
             // Tab 0: Bluetooth
             st->lv_bt = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
@@ -292,17 +370,20 @@ LRESULT CALLBACK bt_apps_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             lv_add_column(st->lv_apps, 2, L"Publisher", 220);
             st->t1 = {fl, st->edit_filter, u1, u2, st->lv_apps};
 
-            // Tab 2: Startup Programs
+            // Tab 2: Autoruns-Lite (Run/RunOnce, Startup Folder, Non-MS Services)
             st->lv_startup = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | LVS_REPORT | LVS_SINGLESEL, 24, 48, 692, 340,
                 hwnd, reinterpret_cast<HMENU>(ID_LV_STARTUP), st->hInst, nullptr);
             ListView_SetExtendedListViewStyle(st->lv_startup, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
-            lv_add_column(st->lv_startup, 0, L"Entry Name", 170);
-            lv_add_column(st->lv_startup, 1, L"Scope", 95);
-            lv_add_column(st->lv_startup, 2, L"Command", 405);
-            HWND s1 = CreateWindowExW(0, L"BUTTON", L"Remove Selected Startup Entry", WS_CHILD, 24, 398, 210, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_STARTUP_DEL), st->hInst, nullptr);
-            HWND s2 = CreateWindowExW(0, L"BUTTON", L"Refresh", WS_CHILD, 244, 398, 95, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_STARTUP_REFRESH), st->hInst, nullptr);
-            st->t2 = {st->lv_startup, s1, s2};
+            lv_add_column(st->lv_startup, 0, L"Entry Name", 160);
+            lv_add_column(st->lv_startup, 1, L"Source", 95);
+            lv_add_column(st->lv_startup, 2, L"Status", 75);
+            lv_add_column(st->lv_startup, 3, L"Command / Image Path", 340);
+            HWND s0 = CreateWindowExW(0, L"BUTTON", L"Disable / Re-enable (Safe)", WS_CHILD, 24, 398, 192, 28, hwnd, reinterpret_cast<HMENU>(6035), st->hInst, nullptr);
+            HWND s1 = CreateWindowExW(0, L"BUTTON", L"Delete Entry", WS_CHILD, 226, 398, 120, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_STARTUP_DEL), st->hInst, nullptr);
+            HWND s2 = CreateWindowExW(0, L"BUTTON", L"Task Scheduler", WS_CHILD, 356, 398, 125, 28, hwnd, reinterpret_cast<HMENU>(6036), st->hInst, nullptr);
+            HWND s3 = CreateWindowExW(0, L"BUTTON", L"Refresh", WS_CHILD, 491, 398, 95, 28, hwnd, reinterpret_cast<HMENU>(ID_BTN_STARTUP_REFRESH), st->hInst, nullptr);
+            st->t2 = {st->lv_startup, s0, s1, s2, s3};
 
             apply_font_to_children(hwnd, get_ui_font());
             reload_bluetooth(st);
@@ -344,18 +425,78 @@ LRESULT CALLBACK bt_apps_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     break;
                 }
                 case ID_BTN_STARTUP_REFRESH: reload_startup(st); break;
-                case ID_BTN_STARTUP_DEL: {
+                case 6036: launch_shell_command(L"taskschd.msc"); break;
+                case 6035: { // Safe Reversible Disable / Re-enable
                     int sel = ListView_GetNextItem(st->lv_startup, -1, LVNI_SELECTED);
-                    if (sel >= 0 && static_cast<size_t>(sel) < st->startup_rows.size()) {
-                        const auto& si = st->startup_rows[static_cast<size_t>(sel)];
+                    if (sel < 0 || static_cast<size_t>(sel) >= st->startup_rows.size()) break;
+                    const auto& si = st->startup_rows[static_cast<size_t>(sel)];
+                    if (si.kind == StartupItem::RegRun && si.root == HKEY_CURRENT_USER) {
+                        HKEY bk = nullptr;
+                        if (RegCreateKeyExW(HKEY_CURRENT_USER, kDisabledRunBackup, 0, nullptr, 0, KEY_WRITE, nullptr, &bk, nullptr) == ERROR_SUCCESS) {
+                            RegSetValueExW(bk, si.name.c_str(), 0, REG_SZ, reinterpret_cast<const BYTE*>(si.command.c_str()),
+                                           static_cast<DWORD>((si.command.size() + 1) * sizeof(wchar_t)));
+                            RegCloseKey(bk);
+                        }
                         HKEY hk = nullptr;
                         if (RegOpenKeyExW(si.root, si.subkey.c_str(), 0, KEY_SET_VALUE, &hk) == ERROR_SUCCESS) {
                             RegDeleteValueW(hk, si.name.c_str());
                             RegCloseKey(hk);
+                        }
+                        reload_startup(st);
+                    } else if (si.kind == StartupItem::DisabledRun) {
+                        HKEY rk = nullptr;
+                        if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, nullptr, 0, KEY_WRITE, nullptr, &rk, nullptr) == ERROR_SUCCESS) {
+                            RegSetValueExW(rk, si.name.c_str(), 0, REG_SZ, reinterpret_cast<const BYTE*>(si.command.c_str()),
+                                           static_cast<DWORD>((si.command.size() + 1) * sizeof(wchar_t)));
+                            RegCloseKey(rk);
+                        }
+                        HKEY bk = nullptr;
+                        if (RegOpenKeyExW(HKEY_CURRENT_USER, kDisabledRunBackup, 0, KEY_SET_VALUE, &bk) == ERROR_SUCCESS) {
+                            RegDeleteValueW(bk, si.name.c_str());
+                            RegCloseKey(bk);
+                        }
+                        reload_startup(st);
+                    } else if (si.kind == StartupItem::StartupFile) {
+                        std::wstring dst = si.disabled
+                            ? si.command.substr(0, si.command.size() - 9)
+                            : (si.command + L".disabled");
+                        MoveFileW(si.command.c_str(), dst.c_str());
+                        reload_startup(st);
+                    } else if (si.kind == StartupItem::UserService) {
+                        SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+                        if (scm) {
+                            SC_HANDLE svc = OpenServiceW(scm, si.name.c_str(), SERVICE_CHANGE_CONFIG);
+                            if (svc) {
+                                ChangeServiceConfigW(svc, SERVICE_NO_CHANGE, si.disabled ? SERVICE_AUTO_START : SERVICE_DISABLED,
+                                                     SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+                                CloseServiceHandle(svc);
+                            }
+                            CloseServiceHandle(scm);
+                        }
+                        reload_startup(st);
+                    } else {
+                        MessageBoxW(hwnd, L"Disabling HKLM\\Run entries safely requires Administrator privileges.",
+                                    L"Autoruns-Lite", MB_OK | MB_ICONINFORMATION);
+                    }
+                    break;
+                }
+                case ID_BTN_STARTUP_DEL: {
+                    int sel = ListView_GetNextItem(st->lv_startup, -1, LVNI_SELECTED);
+                    if (sel >= 0 && static_cast<size_t>(sel) < st->startup_rows.size()) {
+                        const auto& si = st->startup_rows[static_cast<size_t>(sel)];
+                        if (si.kind == StartupItem::RegRun || si.kind == StartupItem::DisabledRun) {
+                            HKEY hk = nullptr;
+                            if (RegOpenKeyExW(si.root, si.subkey.c_str(), 0, KEY_SET_VALUE, &hk) == ERROR_SUCCESS) {
+                                RegDeleteValueW(hk, si.name.c_str());
+                                RegCloseKey(hk);
+                                reload_startup(st);
+                            } else {
+                                MessageBoxW(hwnd, L"Deleting HKLM startup entries requires Administrator privileges.",
+                                            L"Autoruns-Lite", MB_OK | MB_ICONWARNING);
+                            }
+                        } else if (si.kind == StartupItem::StartupFile) {
+                            DeleteFileW(si.command.c_str());
                             reload_startup(st);
-                        } else {
-                            MessageBoxW(hwnd, L"Deleting HKLM startup entries requires Administrator privileges.",
-                                        L"Startup Manager", MB_OK | MB_ICONWARNING);
                         }
                     }
                     break;
@@ -388,12 +529,12 @@ int run_applet_bluetooth_apps(HINSTANCE hInst, const std::wstring&, int initial_
     BtAppsState st;
     st.hInst = hInst;
     st.initial_tab = initial_tab;
-    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Bluetooth, Installed Apps & Startup Manager",
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge — Bluetooth, Installed Apps & Autoruns-Lite",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 756, 502, nullptr, nullptr, hInst, &st);
     install_pro_chrome(hwnd, hInst,
-        L"Bluetooth, Installed Apps & Startup",
-        L"Inspect paired Bluetooth devices, uninstall Win32 apps & disable login startup entries",
+        L"Bluetooth, Apps & Autoruns-Lite",
+        L"Manage paired devices, uninstall Win32 apps & safely disable startup/service entries",
         false);
     center_window(hwnd);
     return run_window_loop(hwnd);

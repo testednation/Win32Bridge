@@ -36,6 +36,24 @@ struct ShellTweakState {
     bool io_disable_sysmain = false;          // SysMain / Superfetch disabled (Advanced)
     bool io_disable_net_throttle = false;     // NetworkThrottlingIndex=0xFFFFFFFF (Advanced)
     bool io_disable_paging_exec = false;      // DisablePagingExecutive=1 (Advanced)
+
+    // GPU, Input & Network Latency Tweaks (100% Reversible)
+    bool perf_disable_mpo = false;            // Dwm\OverlayTestMode=5 (fixes Win11 flicker/black screen)
+    bool perf_disable_gamedvr = false;        // GameDVR_Enabled=0 + AllowGameDVR=0
+    bool perf_disable_mouse_accel = false;    // MouseSpeed=0, MouseThreshold1/2=0
+    bool perf_enable_hags = false;            // GraphicsDrivers\HwSchMode=2
+    bool perf_disable_nagle = false;          // TcpAckFrequency=1 + TCPNoDelay=1 (Advanced)
+    int  perf_priority_sep = 2;               // Win32PrioritySeparation (2=stock, 38=foreground, 24=workstation)
+
+    // Windows Update Policy Controller (100% Reversible)
+    bool wu_block_auto_reboot = false;        // NoAutoRebootWithLoggedOnUsers=1
+    std::string wu_target_version;            // e.g. "", "23H2", "24H2", "22H2" (TargetReleaseVersionInfo)
+
+    // Classic Right-Click Context Menu Verbs (100% Reversible)
+    bool ctx_open_cmd_here = false;           // "Open Command Prompt Here" on folders/background
+    bool ctx_copy_full_path = false;          // "Copy Full Path" on files & folders
+    bool ctx_sha256_hash = false;             // "SHA-256 File Hash" via certutil
+    bool ctx_take_ownership = false;          // "Take Ownership" (Advanced/Admin)
 };
 
 struct PortableProfile {

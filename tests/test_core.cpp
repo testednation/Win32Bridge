@@ -2,6 +2,7 @@
 #include "w32b/profile.h"
 #include "w32b/routes.h"
 #include "w32b/shells.h"
+#include "w32b/snapshot.h"
 #include "w32b/uri.h"
 #include "w32b/uwp_manager.h"
 #include "w32b/wifi_xml.h"
@@ -417,6 +418,73 @@ static void test_netsh_wifi_parsers_and_simple_mode() {
     CHECK(parsed.simple_mode == false);
 }
 
+static void test_v3_snapshots_profiles_and_routes() {
+    // 1. Round-trip v3.0 GPU/Latency, Windows Update Policy & Context Menu Verbs in .w32b
+    w32b::PortableProfile p;
+    p.tweaks.perf_disable_mpo = true;
+    p.tweaks.perf_disable_gamedvr = true;
+    p.tweaks.perf_disable_mouse_accel = true;
+    p.tweaks.perf_enable_hags = true;
+    p.tweaks.perf_disable_nagle = true;
+    p.tweaks.perf_priority_sep = 38;
+    p.tweaks.wu_block_auto_reboot = true;
+    p.tweaks.wu_target_version = "24H2";
+    p.tweaks.ctx_open_cmd_here = true;
+    p.tweaks.ctx_copy_full_path = true;
+    p.tweaks.ctx_sha256_hash = true;
+    p.tweaks.ctx_take_ownership = true;
+
+    std::string txt = w32b::serialize_portable_profile(p);
+    w32b::PortableProfile p2 = w32b::parse_portable_profile(txt);
+    CHECK(p2.tweaks.perf_disable_mpo == true);
+    CHECK(p2.tweaks.perf_disable_gamedvr == true);
+    CHECK(p2.tweaks.perf_disable_mouse_accel == true);
+    CHECK(p2.tweaks.perf_enable_hags == true);
+    CHECK(p2.tweaks.perf_disable_nagle == true);
+    CHECK(p2.tweaks.perf_priority_sep == 38);
+    CHECK(p2.tweaks.wu_block_auto_reboot == true);
+    CHECK(p2.tweaks.wu_target_version == "24H2");
+    CHECK(p2.tweaks.ctx_open_cmd_here == true);
+    CHECK(p2.tweaks.ctx_copy_full_path == true);
+    CHECK(p2.tweaks.ctx_sha256_hash == true);
+    CHECK(p2.tweaks.ctx_take_ownership == true);
+
+    // 2. Snapshot filename generation, parsing, disk save, newest-first listing & deletion
+    std::string fn = w32b::make_snapshot_filename("Before Win11 Fixes!", "20261225_101530");
+    CHECK(fn == "20261225_101530_Before-Win11-Fixes.w32b");
+    std::string ts, lbl;
+    CHECK(w32b::parse_snapshot_filename(fn, ts, lbl));
+    CHECK(ts == "2026-12-25 10:15:30");
+    CHECK(lbl == "Before Win11 Fixes");
+
+#ifdef _WIN32
+    const char* env_tmp = std::getenv("TEMP");
+    const std::string tmp_dir = env_tmp ? (std::string(env_tmp) + "\\w32b_test_snaps") : "w32b_test_snaps";
+#else
+    const std::string tmp_dir = "/tmp/w32b_test_snaps";
+#endif
+    std::string path1, path2;
+    CHECK(w32b::save_snapshot_bundle(tmp_dir, "First Check", p, &path1, "20261225_090000"));
+    CHECK(w32b::save_snapshot_bundle(tmp_dir, "Second Check", p, &path2, "20261225_120000"));
+    auto snaps = w32b::list_snapshot_bundles(tmp_dir);
+    CHECK(snaps.size() >= 2);
+    CHECK(snaps[0].filename == "20261225_120000_Second-Check.w32b");
+    CHECK(w32b::delete_snapshot_bundle(path1));
+    CHECK(w32b::delete_snapshot_bundle(path2));
+
+    // 3. New v3.0 built-in Win32 routes
+    auto r_stor = w32b::resolve_route(w32b::parse_uri("ms-settings:storagesense"));
+    CHECK(r_stor.matched && r_stor.kind == w32b::RouteKind::BuiltInApplet && r_stor.action == "diskspace");
+    auto r_acc = w32b::resolve_route(w32b::parse_uri("ms-settings:accounts"));
+    CHECK(r_acc.matched && r_acc.kind == w32b::RouteKind::BuiltInApplet && r_acc.action == "accounts");
+    auto r_pwr = w32b::resolve_route(w32b::parse_uri("ms-settings:powersleep"));
+    CHECK(r_pwr.matched && r_pwr.kind == w32b::RouteKind::BuiltInApplet && r_pwr.action == "power");
+    auto r_res = w32b::resolve_route(w32b::parse_uri("ms-settings:troubleshoot"));
+    CHECK(r_res.matched && r_res.kind == w32b::RouteKind::BuiltInApplet && r_res.action == "rescue");
+    auto r_rec = w32b::resolve_route(w32b::parse_uri("ms-settings:recovery"));
+    CHECK(r_rec.matched && r_rec.kind == w32b::RouteKind::BuiltInApplet && r_rec.action == "snapshots");
+}
+
 int main() {
     test_uri_parsing();
     test_edge_redirect();
@@ -427,6 +495,7 @@ int main() {
     test_uwp_manager_core();
     test_shells_and_portable_profile();
     test_netsh_wifi_parsers_and_simple_mode();
+    test_v3_snapshots_profiles_and_routes();
 
     if (g_failures == 0) {
         std::cout << "ALL WIN32BRIDGE CORE TESTS PASSED.\n";

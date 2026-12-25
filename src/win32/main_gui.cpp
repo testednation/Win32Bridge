@@ -90,6 +90,14 @@ int dispatch_applet_by_id(HINSTANCE hInst, const std::string& applet_id, const s
     if (id == "io" || id == "iotweaks")         return run_applet_tweaks_shells(hInst, uri, 2);
     if (id == "shells")                         return run_applet_tweaks_shells(hInst, uri, 3);
     if (id == "defaultapps")                    return run_applet_default_apps(hInst, uri);
+    if (id == "perf" || id == "dns")            return run_applet_perf_net(hInst, uri, 0);
+    if (id == "gpu" || id == "latency")         return run_applet_perf_net(hInst, uri, 1);
+    if (id == "power" || id == "smart")         return run_applet_perf_net(hInst, uri, 2);
+    if (id == "rescue" || id == "repair")       return run_applet_rescue(hInst, uri, 0);
+    if (id == "snapshots" || id == "rollback")  return run_applet_rescue(hInst, uri, 1);
+    if (id == "diskspace" || id == "storage")   return run_applet_powertools(hInst, uri, 0);
+    if (id == "contextmenu" || id == "ctxmenu") return run_applet_powertools(hInst, uri, 1);
+    if (id == "accounts" || id == "users")      return run_applet_powertools(hInst, uri, 2);
     if (id == "flyout-net")                     return run_flyout_network(hInst, uri);
     if (id == "flyout-controls")                return run_flyout_quickcontrols(hInst, uri);
     if (id == "flyout-project")                 return run_flyout_projection(hInst, uri);
@@ -117,7 +125,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int) {
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     std::string applet_id = "hub";
     std::wstring uri;
+    std::wstring apply_profile_path;
     bool self_test = false;
+    bool silent = false;
 
     if (argv) {
         for (int i = 1; i < argc; ++i) {
@@ -130,6 +140,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int) {
                 applet_id = "hub-advanced";
             } else if (a == L"--self-test") {
                 self_test = true;
+            } else if (a == L"--silent" || a == L"/silent") {
+                silent = true;
+            } else if (a == L"--apply-profile" && i + 1 < argc) {
+                apply_profile_path = argv[++i];
             } else if (a == L"--applet" && i + 1 < argc) {
                 applet_id = w32b::wide_to_utf8(argv[++i]);
             } else if (a == L"--uri" && i + 1 < argc) {
@@ -141,8 +155,14 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int) {
         LocalFree(argv);
     }
 
-    int rc = self_test ? w32b::run_self_test(hInst)
-                       : w32b::dispatch_applet_by_id(hInst, applet_id, uri);
+    int rc = 0;
+    if (self_test) {
+        rc = w32b::run_self_test(hInst);
+    } else if (!apply_profile_path.empty()) {
+        rc = w32b::apply_portable_profile_cli(apply_profile_path, silent);
+    } else {
+        rc = w32b::dispatch_applet_by_id(hInst, applet_id, uri);
+    }
 
     if (SUCCEEDED(hr_com)) CoUninitialize();
     return rc;

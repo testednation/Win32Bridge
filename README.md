@@ -2,86 +2,90 @@
   <img src="docs/icon.png" alt="Win32Bridge Icon" width="112" height="112">
 </p>
 
-<h1 align="center">Win32Bridge v2.5.0</h1>
+<h1 align="center">Win32Bridge v3.0.0</h1>
 
 <p align="center">
   <strong>Zero-Dependency Native Win32 Replacement Suite for Windows <code>ms-*://</code> Protocols, Flyouts &amp; UWP Apps</strong><br>
-  Pure C/C++17 &bull; Windows XP SP3 (32-bit) through Windows 11 (64-bit) &bull; Multi-Shell Ready &bull; 100% Reversible
+  Pure C/C++17 &bull; Windows XP SP3 (32-bit) through Windows 11 (64-bit) &bull; 30 Classic Tools &bull; Multi-Shell Ready &bull; 100% Reversible
 </p>
 
 ---
 
-![Win32Bridge v2.5.0 Clean Beginner Simple Mode](docs/screenshot-simple.png)
+![Win32Bridge v3.0.0 Clean Beginner Simple Mode](docs/screenshot-simple.png)
 
 ## Why Win32Bridge?
 
 Windows 8, 8.1, 10, and 11 route everyday system links (`ms-settings:*`, `ms-availablenetworks:`, `ms-screenclip:`, `ms-windows-defender:`, `ms-photos:`, `microsoft-edge:`, `search-ms:`) into heavy UWP / WinUI / WebView2 processes.
 
-**Win32Bridge** replaces them with **26 instant, classic native Win32 tools** compiled into two self-contained executables (`Win32Bridge` + `msdispatch`) that import **only** stock Windows system DLLs — no UWP, no XAML, no WebView2, no `.NET`, and no VC++/MinGW runtime redistributables.
+**Win32Bridge** replaces them with **30 instant, classic native Win32 tools** compiled into two self-contained executables (`Win32Bridge` + `msdispatch`) that import **only** stock Windows system DLLs — no UWP, no XAML, no WebView2, no `.NET`, and no VC++/MinGW runtime redistributables.
 
 ---
 
-## What's New in v2.5.0
+## What's New in v3.0.0
 
-* **Reversible Disk, NTFS & Network I/O Tweaks (`--applet io` — Beginner Simple View + `Advanced >>` + 1-Click Reverse All)**:
-  * **Simple View (5 Safest Everyday Disk/NTFS I/O Tweaks)**:
-    * **Disable NTFS Last Access Timestamp Updates** (`NtfsDisableLastAccessUpdate=0x80000001`, reverses to `0x80000002`) — cuts redundant metadata writes on SSDs/HDDs.
-    * **Disable Legacy 8.3 DOS Short Filenames** (`NtfsDisable8dot3NameCreation=1`, reverses to `2`) — speeds up large directories, builds, and installs.
-    * **Increase NTFS Metadata Cache** (`NtfsMemoryUsage=2`, reverses to `1`) — enlarges NTFS paged-pool cache for faster file browsing & searches.
-    * **Enable Win32 Long File Paths (`>260` chars)** (`LongPathsEnabled=1`, reverses to `0`) — prevents deep-folder copy/extract I/O failures.
-    * **Disable Windows Search Indexer (`WSearch`)** — stops background disk thrashing immediately via native `advapi32` SCM (1-click restore to Auto-Start).
-  * **Advanced View (`Advanced >>` — 3 Power-User I/O Tweaks)**:
-    * **Disable `SysMain` / Superfetch** service (instant stop/disable & 1-click restore).
-    * **Disable MMCSS Network Throttling Index** (`NetworkThrottlingIndex=0xFFFFFFFF`, reverses to `10`) — lifts Windows' 10-packet/ms multimedia LAN/SMB throttle.
-    * **Disable Paging Executive** (`DisablePagingExecutive=1`, reverses to `0`) — keeps Windows kernel & drivers resident in physical RAM (8 GB+ RAM).
-  * **Portable `.w32b` Profile Support**: All 8 I/O tweaks export and import cleanly in `.w32b` bundles alongside Explorer tweaks, Win11 fixes, and protocol routes.
-* **Windows 11 Annoyances & Compatibility Fixes (`--applet fixes` — 1-Click Disable & 1-Click Reverse All)**:
-  * **Disable / Reverse `ucpd.sys` (User Choice Protection Driver)** + `\Microsoft\Windows\AppxDeploymentClient\UCPD velocity` scheduled task.
-  * **Fix Windows 11 24H2+ Network Sharing / NAS / SMB Issues** (`AllowInsecureGuestAuth=1`, `RequireSecuritySignature=0`, `EnableLinkedConnections=1`, `FDResPub`/`fdPHost`).
-  * **Disable / Reverse "Open File - Security Warning" Popups** (`SaveZoneInformation=1`, `LowRiskFileTypes`, Local Intranet Zone `1806=0`).
-  * Plus reversible Win11 Ads/Tips/SCOOBE, Telemetry, SmartScreen, WU Driver Overwrite block, and Fast Startup toggles.
+* **Automatic Safety Snapshots, Rollback History & Silent USB Deployment (`--applet snapshots` / `--apply-profile`)**:
+  * Automatically saves a timestamped `.w32b` rollback snapshot before applying tweaks, Win11 fixes, I/O tweaks, GPU/Update policies, or profile imports — roll back to any previous state in 1 click!
+  * **Silent CLI Deployment**: `Win32Bridge.exe --apply-profile mypc.w32b --silent` configures fresh Windows installs from a USB drive in seconds.
+* **Performance, DNS Quick-Switcher, GPU Latency, Power & SMART Drive Health (`--applet perf` / `--applet gpu` / `--applet power`)**:
+  * **DNS & Network Latency**: 1-click per-adapter DNS switching (**DHCP**, **Cloudflare `1.1.1.1`**, **Quad9 `9.9.9.9`**, **Google `8.8.8.8`**, **AdGuard DNS**), Flush DNS, Reset Winsock, RSS/Auto-Tuning, and reversible Nagle disable (`TcpAckFrequency=1`, `TCPNoDelay=1`).
+  * **GPU & Input Latency**: 100% reversible **Disable MPO** (`OverlayTestMode=5` — fixes Win11 black screens & browser flicker), **Disable Game DVR**, **Disable Mouse Acceleration** (live `SPI_SETMOUSE`), **HAGS**, and **Win32PrioritySeparation** presets.
+  * **Power Plans & SMART Health**: Power Plan switcher (also in the Taskbar Tray right-click menu!), **Ultimate Performance** unlocker, **Disable USB Selective Suspend**, **Hibernate (`hiberfil.sys`) Off/On**, Unhide CPU Boost Mode, and native `DeviceIoControl` **SMART Drive Health & Capacity Inspector**.
+* **Windows Update Policy Controller (`--applet update`) & 1-Click Windows Rescue (`--applet rescue`)**:
+  * Pin your Windows release (`TargetReleaseVersion` 23H2 / 24H2 / 22H2), block forced auto-reboots (`NoAutoRebootWithLoggedOnUsers=1`), pause updates 35 or 365 days, or 1-click **Resume & Clear All Policies**.
+  * **1-Click Windows Rescue & Cache Cleaner**: Rebuild Icon & Thumbnail Cache, Reset Print Spooler & clear stuck print jobs, clean `%TEMP%` + DirectX/NVIDIA/AMD GPU shader caches, Reset Network Stack, Create Windows System Restore Point (`SRSetRestorePointW`), and launch `sfc /scannow` & `DISM /RestoreHealth`.
+* **Classic Disk Space Analyzer, Context Menu Manager, Local Accounts & Autoruns-Lite (`--applet diskspace` / `contextmenu` / `accounts` / `apps`)**:
+  * **Disk Space Analyzer** (replaces `ms-settings:storagesense`): Pure-GDI proportional usage bar + ranked folder/file scanner with Recycle Bin cleanup.
+  * **Context Menu Manager**: 1-click reversible HKCU classic verbs (**Open Command Prompt Here**, **Copy Full Path**, **SHA-256 File Hash**, **Take Ownership**) + safe reversible `-CLSID` `ContextMenuHandlers` disabler.
+  * **Classic Local User Accounts & Auto-Login** (replaces `ms-settings:accounts` — works on **Windows Home**!): Manage offline local users, passwords, and reversible `AutoAdminLogon`.
+  * **Autoruns-Lite**: Scans `HKCU/HKLM Run/RunOnce`, Startup folders, and non-Microsoft services with safe reversible Disable/Re-enable.
 
 ---
 
 ## Screenshots
 
 <details open>
-<summary><strong>Disk &amp; Network I/O Tweaks (NTFS, Long Paths, WSearch, SysMain, Network Throttling &amp; 1-Click Undo)</strong></summary>
+<summary><strong>Advanced Mode Control Center (30 Classic Win32 Tools)</strong></summary>
 
-![Win32Bridge v2.5.0 Disk & Network I/O Tweaks](docs/screenshot-io.png)
+![Win32Bridge v3.0.0 Advanced Mode](docs/screenshot-hub.png)
+
+</details>
+
+<details open>
+<summary><strong>Performance, DNS Quick-Switcher, GPU Latency, Power &amp; SMART Drive Health</strong></summary>
+
+![Win32Bridge v3.0.0 Performance & DNS](docs/screenshot-perf.png)
+
+</details>
+
+<details open>
+<summary><strong>Windows Rescue, Cache Cleaner &amp; Automatic Rollback Snapshots</strong></summary>
+
+![Win32Bridge v3.0.0 Windows Rescue & Snapshots](docs/screenshot-rescue.png)
+
+</details>
+
+<details open>
+<summary><strong>Classic Disk Space Analyzer, Context Menu Manager &amp; Local Accounts</strong></summary>
+
+![Win32Bridge v3.0.0 Disk Space Analyzer](docs/screenshot-diskspace.png)
 
 </details>
 
 <details>
-<summary><strong>Win11 Annoyances &amp; Fixes (ucpd.sys, 24H2 SMB Sharing, Open File Warning &amp; 1-Click Reverse)</strong></summary>
+<summary><strong>Disk &amp; Network I/O Tweaks &amp; Win11 Annoyances Fixes (ucpd.sys, 24H2 SMB, Open File Warning)</strong></summary>
 
-![Win32Bridge v2.5.0 Win11 Annoyances & Fixes](docs/screenshot-fixes.png)
+![Win32Bridge v3.0.0 Disk & Network I/O Tweaks](docs/screenshot-io.png)
 
-</details>
-
-<details>
-<summary><strong>Advanced Mode Control Center (26 Classic Tools)</strong></summary>
-
-![Win32Bridge v2.5.0 Advanced Mode](docs/screenshot-hub.png)
+![Win32Bridge v3.0.0 Win11 Annoyances & Fixes](docs/screenshot-fixes.png)
 
 </details>
 
 <details>
-<summary><strong>Multi-Shell Companion Bridge (Beginner View &amp; Advanced Toggle)</strong></summary>
+<summary><strong>Multi-Shell Bridge, Wi-Fi Manager &amp; UWP Bloat Cleaner</strong></summary>
 
 ![Win32Bridge Multi-Shell Companion Bridge](docs/screenshot-shells.png)
 
-</details>
-
-<details>
-<summary><strong>Wi-Fi &amp; Network Manager (Clean Simple View + Win11 Fix)</strong></summary>
-
 ![Win32Bridge Wi-Fi Manager](docs/screenshot-wifi.png)
-
-</details>
-
-<details>
-<summary><strong>UWP Component Manager (Beginner Safe Bloat View + 1-Click Undo)</strong></summary>
 
 ![Win32Bridge UWP Component Manager](docs/screenshot-uwp.png)
 
@@ -95,12 +99,12 @@ Visit the [GitHub Releases](https://github.com/testednation/Win32Bridge/releases
 
 | File | Best For | Inside |
 |---|---|---|
-| **`Win32Bridge-v2.5.0-Setup.exe`** | **Most Windows 7–11 users** (recommended) | Auto-selects native 64-bit or 32-bit, Start Menu shortcuts, optional auto-tray & clean uninstaller |
-| **`Win32Bridge-v2.5.0-win32-Setup.exe`** | **32-bit Windows** (or 32-bit install on 64-bit Windows) | WOW64-hardened 32-bit installer |
-| **`Win32Bridge-v2.5.0-win64-portable.zip`** | Portable / USB drive (64-bit) | `Win32Bridge-v2.5.0-x64.exe` + `msdispatch-v2.5.0-x64.exe` |
-| **`Win32Bridge-v2.5.0-win32-portable.zip`** | Portable / USB drive (32-bit) | `Win32Bridge-v2.5.0-x86.exe` + `msdispatch-v2.5.0-x86.exe` |
-| **`Win32Bridge-v2.5.0-win32-xp-portable.zip`** | **Windows XP SP3 (32-bit, subsystem `5.01`)** | `Win32Bridge-v2.5.0-win32-xp.exe` + `msdispatch-v2.5.0-win32-xp.exe` (audited zero Vista+ static imports) |
-| **`Win32Bridge-v2.5.0-win-msvc-*.zip`** | Native Visual Studio MSVC portable builds | Versioned `x64` / `x86` MSVC binaries |
+| **`Win32Bridge-v3.0.0-Setup.exe`** | **Most Windows 7–11 users** (recommended) | Auto-selects native 64-bit or 32-bit, Start Menu shortcuts, optional auto-tray & clean uninstaller |
+| **`Win32Bridge-v3.0.0-win32-Setup.exe`** | **32-bit Windows** (or 32-bit install on 64-bit Windows) | WOW64-hardened 32-bit installer |
+| **`Win32Bridge-v3.0.0-win64-portable.zip`** | Portable / USB drive (64-bit) | `Win32Bridge-v3.0.0-x64.exe` + `msdispatch-v3.0.0-x64.exe` |
+| **`Win32Bridge-v3.0.0-win32-portable.zip`** | Portable / USB drive (32-bit) | `Win32Bridge-v3.0.0-x86.exe` + `msdispatch-v3.0.0-x86.exe` |
+| **`Win32Bridge-v3.0.0-win32-xp-portable.zip`** | **Windows XP SP3 (32-bit, subsystem `5.01`)** | `Win32Bridge-v3.0.0-win32-xp.exe` + `msdispatch-v3.0.0-win32-xp.exe` (audited zero Vista+ static imports) |
+| **`Win32Bridge-v3.0.0-win-msvc-*.zip`** | Native Visual Studio MSVC portable builds | Versioned `x64` / `x86` MSVC binaries |
 | **`SHA256SUMS.txt`** | Checksum verification | SHA-256 hashes for all release files |
 
 ---
@@ -113,11 +117,10 @@ Works with **any** alternative Windows shell — not just Open-Shell:
 * **Custom Shell `.exe`**: Browse and register any custom shell executable.
 * Per-user `HKCU\...\Winlogon\Shell` switcher with **1-click Reset to `explorer.exe`** and a **Classic Desktop Profile** safety guard before disabling UWP `StartMenuExperienceHost`.
 
-### 2. Settings, Flyouts & Inbox App Replacements (26 Tools)
-* **System & Settings**: Wi-Fi Manager (WLANAPI + WPA2/WPA3 XML + Win11 Location fix + `netsh` fallback), WASAPI Sound & VU Peak Meter + Playback Device Switcher, Display Resolution/Hz/HDR/DPI/Night Light, Classic Windows Update (WUA COM), Privacy Permissions, Bluetooth & Installed Apps/Startup, Default Apps Manager (`AssocQueryStringW`), Classic Explorer & Win10/11 Tweaks + **Win11 Annoyances & Fixes** (`ucpd.sys`, 24H2 SMB sharing, Open File Warning, ads/telemetry) + **Disk & Network I/O Tweaks** (NTFS Last Access, 8.3 names, NTFS cache, Long Paths, WSearch/SysMain, MMCSS Network Throttling, Paging Executive), UWP Manager (Rename `.w32b_disabled` / Disable IFEO / Remove Appx / 1-Click Restore).
-* **Shell Flyouts**: Available Wi-Fi Networks, Quick Controls & Notification Log, 4-Mode Display Projection, **ScreenClip & GDI Annotation Editor** (Pen, Highlighter, Arrow, Rectangle, Redact Box, Undo, PNG/BMP), **Clipboard History** (Search/Pin/Paste), **Virtual Desktops & Window Switcher**, Emoji & Symbol Picker.
-* **Classic Built-in Apps**: Windows Defender (WMI + `MpCmdRun`), Stopwatch/Timer/World Clock, Package Store (`winget`), WIC Native Photo Viewer, Safe Local & Fast NTFS MFT Search (blocks remote UNC/SMB `search-ms:` phishing), **WAV Sound Recorder (44.1 kHz PCM)**, and **Webcam Snapshot (`avicap32.dll`)**.
-* **Customization & Portability**: Custom Route Override Editor for all 175+ `ms-*` routes, **Auto / Light / Dark Titlebar / Classic 3D** Theme Engine, and single-file **`.w32b` Profile Export/Import**.
+### 2. Settings, Flyouts, Power Tools & Inbox App Replacements (30 Tools)
+* **System & Settings**: Wi-Fi Manager (WLANAPI + WPA2/WPA3 XML + Win11 Location fix + `netsh` fallback), WASAPI Sound & VU Peak Meter, Display Resolution/Hz/HDR/DPI/Night Light, Windows Update & Policy Controller (WUA COM + `TargetReleaseVersion` pin + pause + auto-reboot block), Privacy Permissions, Bluetooth & Apps + **Autoruns-Lite**, Default Apps Manager, Classic Tweaks + **Win11 Fixes** (`ucpd.sys`, 24H2 SMB, Open File Warning) + **Disk & Network I/O Tweaks**, UWP Bloat Manager.
+* **Performance, Rescue & Flyouts**: **Performance, DNS, GPU/MPO & Power/SMART Center**, **Windows Rescue, Cache Cleaner & Automatic `.w32b` Rollback Snapshots**, Available Wi-Fi Networks, Quick Controls & Notification Log, 4-Mode Display Projection, **ScreenClip & GDI Annotator**, **Clipboard History**, **Virtual Desktops**, Emoji Picker.
+* **Classic Built-in Apps & Power Tools**: **Classic Disk Space Analyzer**, **Right-Click Context Menu Manager**, **Classic Local Accounts & Auto-Login**, Windows Defender (WMI), Stopwatch/Timer/World Clock, Package Store (`winget`), WIC Native Photo Viewer, Safe Local & Fast NTFS MFT Search, **WAV Sound Recorder**, and **Webcam Snapshot**.
 
 ---
 
@@ -139,21 +142,24 @@ Works with **any** alternative Windows shell — not just Open-Shell:
 ## CLI & Testing
 
 ```bat
-Win32Bridge.exe --simple                :: Open Clean Beginner Simple Mode
-Win32Bridge.exe --advanced              :: Open Full Advanced Control Center (26 tools)
-Win32Bridge.exe --applet fixes          :: Open Win11 Annoyances & Fixes (ucpd.sys, SMB, Open File)
-Win32Bridge.exe --applet io             :: Open Reversible Disk, NTFS & Network I/O Tweaks
-Win32Bridge.exe --tray                  :: Start Taskbar Tray Companion & Clipboard listener
-Win32Bridge.exe --self-test             :: Run built-in Win32 self-test (icon, routes, netsh parser)
-msdispatch.exe --install                :: Backup & register HKCU ms-* protocol handlers
-msdispatch.exe --uninstall              :: Restore stock Windows protocol handlers
-msdispatch.exe --test ms-settings:network-wifi
+Win32Bridge.exe --simple                       :: Open Clean Beginner Simple Mode
+Win32Bridge.exe --advanced                     :: Open Full Advanced Control Center (30 tools)
+Win32Bridge.exe --applet fixes                 :: Open Win11 Annoyances & Fixes (ucpd.sys, SMB, Open File)
+Win32Bridge.exe --applet io                    :: Open Reversible Disk, NTFS & Network I/O Tweaks
+Win32Bridge.exe --applet perf                  :: Open Performance, DNS, GPU Latency & Power/SMART Center
+Win32Bridge.exe --applet rescue                :: Open 1-Click Windows Rescue, Cache Cleaner & Snapshots
+Win32Bridge.exe --applet diskspace             :: Open Classic Disk Space Analyzer (Mini WinDirStat)
+Win32Bridge.exe --apply-profile my.w32b --silent :: Silent USB / fresh-install deployment
+Win32Bridge.exe --tray                         :: Start Taskbar Tray Companion (with Power Plan switcher)
+Win32Bridge.exe --self-test                    :: Run built-in Win32 self-test
+msdispatch.exe --install                       :: Backup & register HKCU ms-* protocol handlers
+msdispatch.exe --uninstall                     :: Restore stock Windows protocol handlers
 ```
 
 ### Build & Functional Test from Source (Linux + MinGW-w64 + Wine64)
 ```bash
-./scripts/build_all.sh v2.5.0           # Linux unit tests + Win64/Win32/WinXP SP3 builds + PE audit
-./scripts/functional_test.sh v2.5.0     # Wine64 --self-test, CLI, .reg export & 14 live GUI smoke tests
+./scripts/build_all.sh v3.0.0           # Linux unit tests + Win64/Win32/WinXP SP3 builds + PE audit
+./scripts/functional_test.sh v3.0.0     # Wine64 --self-test, --apply-profile, CLI & 22 live GUI smoke tests
 ```
 
 ### Build on Windows (MSVC)

@@ -202,7 +202,7 @@ void add_tray_icon(HWND hwnd) {
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY_ICON;
     nid.hIcon = get_app_icon(GetModuleHandleW(nullptr), true);
-    wcsncpy(nid.szTip, L"Win32Bridge v2.5.0 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
+    wcsncpy(nid.szTip, L"Win32Bridge v3.0.0 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
     Shell_NotifyIconW(NIM_ADD, &nid);
 }
 
@@ -226,16 +226,30 @@ void show_tray_menu(HWND hwnd) {
     AppendMenuW(menu, MF_STRING, IDM_PROJECT,     L"Display Projection\tCtrl+Alt+P");
     AppendMenuW(menu, MF_STRING, IDM_EMOJI,       L"Emoji && Symbol Picker\tCtrl+Alt+E");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+
+    HMENU pwr_sub = CreatePopupMenu();
+    if (pwr_sub) {
+        AppendMenuW(pwr_sub, MF_STRING, 9050, L"Balanced");
+        AppendMenuW(pwr_sub, MF_STRING, 9051, L"High Performance");
+        AppendMenuW(pwr_sub, MF_STRING, 9052, L"Power Saver");
+        AppendMenuW(pwr_sub, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(pwr_sub, MF_STRING, 9053, L"Open Power, CPU && Drive Health...");
+        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(pwr_sub), L"Power Plan Switcher");
+    }
+
     AppendMenuW(menu, MF_STRING, IDM_SOUND,       L"Sound, VU Meter && Devices (WASAPI)");
     AppendMenuW(menu, MF_STRING, IDM_DISPLAY,     L"Display, HDR && DPI Scale");
     AppendMenuW(menu, MF_STRING, IDM_DEFAULTAPPS, L"Default Apps && File Associations");
     AppendMenuW(menu, MF_STRING, IDM_CLOCK,       L"Clock, Stopwatch && Timer");
     AppendMenuW(menu, MF_STRING, IDM_RECORDER,    L"Sound Recorder (WAV)");
     AppendMenuW(menu, MF_STRING, IDM_CAMERA,      L"Webcam Snapshot");
-    AppendMenuW(menu, MF_STRING, IDM_UPDATE,      L"Windows Update (Classic WUA)");
+    AppendMenuW(menu, MF_STRING, IDM_UPDATE,      L"Windows Update && Policy Controller");
     AppendMenuW(menu, MF_STRING, IDM_DEFENDER,    L"Windows Defender (WMI)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, IDM_TWEAKS,      L"Classic Explorer && Win10/11 Tweaks...");
+    AppendMenuW(menu, MF_STRING, 9054,            L"Performance, DNS && GPU Latency...");
+    AppendMenuW(menu, MF_STRING, 9055,            L"Windows Rescue, Cleaner && Snapshots...");
+    AppendMenuW(menu, MF_STRING, 9056,            L"Disk Space, Context Menu && Accounts...");
+    AppendMenuW(menu, MF_STRING, IDM_TWEAKS,      L"Win11 Fixes, I/O && Classic Tweaks...");
     AppendMenuW(menu, MF_STRING, IDM_SHELLS,      L"Multi-Shell Companion Bridge (Any Shell)...");
     AppendMenuW(menu, MF_STRING, IDM_UWP,         L"UWP Rename / Disable / Remove Manager...");
     AppendMenuW(menu, MF_STRING, IDM_HUB,         L"Open Win32Bridge Hub...\tCtrl+Alt+W");
@@ -355,6 +369,13 @@ LRESULT CALLBACK tray_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 case IDM_CAMERA:      launch_sibling_exe(L"Win32Bridge.exe", L"--applet camera"); break;
                 case IDM_UPDATE:      dispatch_tray_action(ACT_UPDATE); break;
                 case IDM_DEFENDER:    dispatch_tray_action(ACT_DEFENDER); break;
+                case 9050: { std::string cap; run_hidden_command_capture(L"\"" + resolve_native_system_exe(L"powercfg.exe") + L"\" /setactive 381b4222-f694-41f0-9685-ff5bb260df2e", cap, 4000); break; }
+                case 9051: { std::string cap; run_hidden_command_capture(L"\"" + resolve_native_system_exe(L"powercfg.exe") + L"\" /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", cap, 4000); break; }
+                case 9052: { std::string cap; run_hidden_command_capture(L"\"" + resolve_native_system_exe(L"powercfg.exe") + L"\" /setactive a1841308-3541-4fab-bc81-f71556f20b4a", cap, 4000); break; }
+                case 9053: launch_sibling_exe(L"Win32Bridge.exe", L"--applet power"); break;
+                case 9054: launch_sibling_exe(L"Win32Bridge.exe", L"--applet perf"); break;
+                case 9055: launch_sibling_exe(L"Win32Bridge.exe", L"--applet rescue"); break;
+                case 9056: launch_sibling_exe(L"Win32Bridge.exe", L"--applet diskspace"); break;
                 case IDM_TWEAKS:      launch_sibling_exe(L"Win32Bridge.exe", L"--applet tweaks"); break;
                 case IDM_SHELLS:      launch_sibling_exe(L"Win32Bridge.exe", L"--applet shells"); break;
                 case IDM_UWP:         launch_sibling_exe(L"Win32Bridge.exe", L"--applet uwp"); break;

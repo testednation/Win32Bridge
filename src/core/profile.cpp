@@ -1,6 +1,7 @@
 #include "w32b/profile.h"
 #include "w32b/uri.h"
 
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -50,6 +51,18 @@ std::string serialize_portable_profile(const PortableProfile& prof) {
     oss << "io_disable_sysmain=" << (prof.tweaks.io_disable_sysmain ? "1" : "0") << "\n";
     oss << "io_disable_net_throttle=" << (prof.tweaks.io_disable_net_throttle ? "1" : "0") << "\n";
     oss << "io_disable_paging_exec=" << (prof.tweaks.io_disable_paging_exec ? "1" : "0") << "\n";
+    oss << "perf_disable_mpo=" << (prof.tweaks.perf_disable_mpo ? "1" : "0") << "\n";
+    oss << "perf_disable_gamedvr=" << (prof.tweaks.perf_disable_gamedvr ? "1" : "0") << "\n";
+    oss << "perf_disable_mouse_accel=" << (prof.tweaks.perf_disable_mouse_accel ? "1" : "0") << "\n";
+    oss << "perf_enable_hags=" << (prof.tweaks.perf_enable_hags ? "1" : "0") << "\n";
+    oss << "perf_disable_nagle=" << (prof.tweaks.perf_disable_nagle ? "1" : "0") << "\n";
+    oss << "perf_priority_sep=" << prof.tweaks.perf_priority_sep << "\n";
+    oss << "wu_block_auto_reboot=" << (prof.tweaks.wu_block_auto_reboot ? "1" : "0") << "\n";
+    oss << "wu_target_version=" << prof.tweaks.wu_target_version << "\n";
+    oss << "ctx_open_cmd_here=" << (prof.tweaks.ctx_open_cmd_here ? "1" : "0") << "\n";
+    oss << "ctx_copy_full_path=" << (prof.tweaks.ctx_copy_full_path ? "1" : "0") << "\n";
+    oss << "ctx_sha256_hash=" << (prof.tweaks.ctx_sha256_hash ? "1" : "0") << "\n";
+    oss << "ctx_take_ownership=" << (prof.tweaks.ctx_take_ownership ? "1" : "0") << "\n";
     oss << "\n[UwpDisabled]\n";
     for (const auto& id : prof.disabled_uwp_ids) {
         if (!id.empty()) oss << id << "=1\n";
@@ -100,6 +113,21 @@ PortableProfile parse_portable_profile(const std::string& text) {
             else if (k == "io_disable_sysmain") prof.tweaks.io_disable_sysmain = to_bool(v, false);
             else if (k == "io_disable_net_throttle") prof.tweaks.io_disable_net_throttle = to_bool(v, false);
             else if (k == "io_disable_paging_exec") prof.tweaks.io_disable_paging_exec = to_bool(v, false);
+            else if (k == "perf_disable_mpo") prof.tweaks.perf_disable_mpo = to_bool(v, false);
+            else if (k == "perf_disable_gamedvr") prof.tweaks.perf_disable_gamedvr = to_bool(v, false);
+            else if (k == "perf_disable_mouse_accel") prof.tweaks.perf_disable_mouse_accel = to_bool(v, false);
+            else if (k == "perf_enable_hags") prof.tweaks.perf_enable_hags = to_bool(v, false);
+            else if (k == "perf_disable_nagle") prof.tweaks.perf_disable_nagle = to_bool(v, false);
+            else if (k == "perf_priority_sep") {
+                int pv = std::atoi(v.c_str());
+                if (pv >= 0 && pv <= 64) prof.tweaks.perf_priority_sep = pv;
+            }
+            else if (k == "wu_block_auto_reboot") prof.tweaks.wu_block_auto_reboot = to_bool(v, false);
+            else if (k == "wu_target_version") prof.tweaks.wu_target_version = v;
+            else if (k == "ctx_open_cmd_here") prof.tweaks.ctx_open_cmd_here = to_bool(v, false);
+            else if (k == "ctx_copy_full_path") prof.tweaks.ctx_copy_full_path = to_bool(v, false);
+            else if (k == "ctx_sha256_hash") prof.tweaks.ctx_sha256_hash = to_bool(v, false);
+            else if (k == "ctx_take_ownership") prof.tweaks.ctx_take_ownership = to_bool(v, false);
         } else if (section == "uwpdisabled") {
             if (!k.empty() && to_bool(v, false)) {
                 prof.disabled_uwp_ids.push_back(k);
