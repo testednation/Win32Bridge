@@ -41,8 +41,19 @@ int dpi_scale(HWND hwnd, int px);
 // Launch a classic Win32 command line (e.g. "control.exe ncpa.cpl" or "explorer.exe shell:::{...}")
 bool launch_shell_command(const std::wstring& cmdline);
 
-// Launch a sibling executable (e.g. Win32Bridge.exe) with arguments
+// Launch the current executable itself (works even when renamed with a version suffix like Win32Bridge-v2.1.0-x64.exe)
+bool launch_self_exe(const std::wstring& args);
+
+// Resolve a sibling executable by base prefix (e.g. "Win32Bridge" or "msdispatch"), supporting both
+// canonical ("Win32Bridge.exe") and versioned ("Win32Bridge-v2.1.0-x64.exe") filenames
+std::wstring find_sibling_exe(const std::wstring& base_name);
+
+// Launch a sibling executable (e.g. Win32Bridge.exe or msdispatch.exe) with arguments
 bool launch_sibling_exe(const std::wstring& exe_name, const std::wstring& args);
+
+// Embedded application icon (resource ID 101)
+HICON get_app_icon(HINSTANCE hInst, bool small_icon = false);
+void apply_app_icon(HINSTANCE hInst, HWND hwnd);
 
 // Resolve user's real default Win32 web browser (skipping Edge if another is available,
 // or respecting custom_browser override) and open an http(s) URL.

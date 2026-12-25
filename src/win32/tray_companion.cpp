@@ -93,7 +93,7 @@ void set_startup_enabled(bool enable) {
         return;
     }
     if (enable) {
-        std::wstring cmd = L"\"" + get_exe_dir() + L"\\Win32Bridge.exe\" --tray";
+        std::wstring cmd = L"\"" + get_exe_path() + L"\" --tray";
         DWORD cb = static_cast<DWORD>((cmd.size() + 1) * sizeof(wchar_t));
         RegSetValueExW(hk, kRunValName, 0, REG_SZ, reinterpret_cast<const BYTE*>(cmd.c_str()), cb);
     } else {
@@ -201,8 +201,8 @@ void add_tray_icon(HWND hwnd) {
     nid.uID = 1;
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY_ICON;
-    nid.hIcon = LoadIconW(nullptr, IDI_SHIELD);
-    wcsncpy(nid.szTip, L"Win32Bridge v2.0.0 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
+    nid.hIcon = get_app_icon(GetModuleHandleW(nullptr), true);
+    wcsncpy(nid.szTip, L"Win32Bridge v2.1.0 — Left: Quick Controls | Mid: Wi-Fi | Right: Menu", 127);
     Shell_NotifyIconW(NIM_ADD, &nid);
 }
 

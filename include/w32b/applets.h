@@ -13,7 +13,7 @@ namespace w32b {
 // Each returns an exit code after running its own Win32 message loop.
 
 // Main Control Center Hub & Resident Taskbar Tray Companion
-int run_hub_window(HINSTANCE hInst);
+int run_hub_window(HINSTANCE hInst, int force_mode = -1);
 int run_tray_companion(HINSTANCE hInst);
 
 // Shared native Win32 Wi-Fi WPA2/WPA3/Open passphrase & profile creator modal dialog

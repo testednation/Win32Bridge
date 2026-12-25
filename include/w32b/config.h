@@ -14,6 +14,7 @@ struct UserConfig {
     bool log_blocked_uris = false;
     std::string custom_browser;      // optional explicit browser exe for microsoft-edge:
     std::string theme_mode = "auto"; // "auto", "light", "dark", "classic"
+    bool simple_mode = true;         // Colorful beginner Simple Mode by default (toggleable to Advanced)
     std::string preferred_shell_id;  // e.g. "openshell", "retrobar", "cairo", "custom"
     std::string custom_shell_path;   // explicit path to any custom shell executable
     int clipboard_max_items = 50;

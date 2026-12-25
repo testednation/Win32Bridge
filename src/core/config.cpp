@@ -50,6 +50,7 @@ UserConfig parse_config_ini(const std::string& ini_text) {
             else if (key == "log_blocked_uris") cfg.log_blocked_uris = parse_bool(val, false);
             else if (key == "custom_browser") cfg.custom_browser = val;
             else if (key == "theme_mode") cfg.theme_mode = to_lower_ascii(val);
+            else if (key == "simple_mode") cfg.simple_mode = parse_bool(val, true);
             else if (key == "preferred_shell_id") cfg.preferred_shell_id = to_lower_ascii(val);
             else if (key == "custom_shell_path") cfg.custom_shell_path = val;
             else if (key == "clipboard_max_items") {
@@ -77,6 +78,7 @@ std::string serialize_config_ini(const UserConfig& cfg) {
     oss << "block_bloat_and_risk=" << (cfg.block_bloat_and_risk ? "1" : "0") << "\n";
     oss << "log_blocked_uris=" << (cfg.log_blocked_uris ? "1" : "0") << "\n";
     oss << "theme_mode=" << (cfg.theme_mode.empty() ? "auto" : cfg.theme_mode) << "\n";
+    oss << "simple_mode=" << (cfg.simple_mode ? "1" : "0") << "\n";
     oss << "clipboard_max_items=" << cfg.clipboard_max_items << "\n";
     if (!cfg.preferred_shell_id.empty()) {
         oss << "preferred_shell_id=" << cfg.preferred_shell_id << "\n";

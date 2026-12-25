@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VER="${1:-v2.0.0}"
+VER="${1:-v2.1.0}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
@@ -59,13 +59,22 @@ audit_pe build-win32/Win32Bridge.exe i686-w64-mingw32-objdump 0
 audit_pe build-win32-xp/msdispatch.exe i686-w64-mingw32-objdump 1
 audit_pe build-win32-xp/Win32Bridge.exe i686-w64-mingw32-objdump 1
 
-echo "=== [6/6] Stripping & packaging portable archives + SHA256SUMS.txt ==="
+echo "=== [6/6] Stripping & packaging versioned binaries + portable archives + SHA256SUMS.txt ==="
 rm -rf dist
 mkdir -p dist/stage-win64 dist/stage-win32 dist/stage-win32-xp
 
-cp build-win64/msdispatch.exe build-win64/Win32Bridge.exe README.md LICENSE dist/stage-win64/
-cp build-win32/msdispatch.exe build-win32/Win32Bridge.exe README.md LICENSE dist/stage-win32/
-cp build-win32-xp/msdispatch.exe build-win32-xp/Win32Bridge.exe README.md LICENSE dist/stage-win32-xp/
+# Versioned filenames inside portable zips (supported natively via find_sibling_exe!)
+cp build-win64/Win32Bridge.exe    "dist/stage-win64/Win32Bridge-${VER}-x64.exe"
+cp build-win64/msdispatch.exe     "dist/stage-win64/msdispatch-${VER}-x64.exe"
+cp README.md LICENSE dist/stage-win64/
+
+cp build-win32/Win32Bridge.exe    "dist/stage-win32/Win32Bridge-${VER}-x86.exe"
+cp build-win32/msdispatch.exe     "dist/stage-win32/msdispatch-${VER}-x86.exe"
+cp README.md LICENSE dist/stage-win32/
+
+cp build-win32-xp/Win32Bridge.exe "dist/stage-win32-xp/Win32Bridge-${VER}-win32-xp.exe"
+cp build-win32-xp/msdispatch.exe  "dist/stage-win32-xp/msdispatch-${VER}-win32-xp.exe"
+cp README.md LICENSE dist/stage-win32-xp/
 
 x86_64-w64-mingw32-strip --strip-unneeded dist/stage-win64/*.exe
 i686-w64-mingw32-strip --strip-unneeded dist/stage-win32/*.exe

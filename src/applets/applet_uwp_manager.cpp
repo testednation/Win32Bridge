@@ -201,7 +201,7 @@ void set_ifeo_disable(const std::string& exe_name, std::wstring& log) {
         log += L"[ERR] IFEO disable failed for " + wexe + L" (run as Administrator; err " + std::to_wstring(rc) + L")\r\n";
         return;
     }
-    std::wstring stub = L"\"" + get_exe_dir() + L"\\msdispatch.exe\" --noop";
+    std::wstring stub = L"\"" + find_sibling_exe(L"msdispatch.exe") + L"\" --noop";
     DWORD cb = static_cast<DWORD>((stub.size() + 1) * sizeof(wchar_t));
     RegSetValueExW(hk, L"Debugger", 0, REG_SZ, reinterpret_cast<const BYTE*>(stub.c_str()), cb);
     const wchar_t* mark = L"1";

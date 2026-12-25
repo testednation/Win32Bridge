@@ -98,7 +98,7 @@ std::vector<SchemeStatus> inspect_protocol_statuses(const std::wstring& dispatch
         std::wstring lower_cmd = hkcu_cmd;
         for (auto& c : lower_cmd) c = static_cast<wchar_t>(towlower(c));
         st.redirected_to_bridge = (!marker.empty()) ||
-                                  (!lower_cmd.empty() && lower_cmd.find(L"msdispatch.exe") != std::wstring::npos);
+                                  (!lower_cmd.empty() && lower_cmd.find(L"msdispatch") != std::wstring::npos);
 
         results.push_back(std::move(st));
     }

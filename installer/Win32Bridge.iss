@@ -2,7 +2,7 @@
 ; Compiles on Windows via: iscc /DMyAppVersion=1.1.0 installer\Win32Bridge.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.0"
+  #define MyAppVersion "2.1.0"
 #endif
 #ifndef StageX64
   #define StageX64 "..\stage-installer\x64"
@@ -27,6 +27,7 @@ DefaultDirName={autopf}\Win32Bridge
 DefaultGroupName=Win32Bridge
 AllowNoIcons=yes
 LicenseFile=..\LICENSE
+SetupIconFile=..\resources\win32bridge.ico
 OutputDir={#OutputDirPath}
 OutputBaseFilename=Win32Bridge-v{#MyAppVersion}-Setup
 Compression=lzma2/ultra64

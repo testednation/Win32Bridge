@@ -1,104 +1,141 @@
-# Win32Bridge (v2.0.0)
+<p align="center">
+  <img src="docs/icon.png" alt="Win32Bridge Icon" width="112" height="112">
+</p>
 
-**Win32Bridge** is a zero-dependency C/C++17 native Win32 replacement suite for Windows XP SP3 through Windows 11 `ms-*://` URI protocols — replacing `SystemSettings.exe`, `ShellExperienceHost.exe`, WebView2 flyouts, and inbox UWP/Store apps with **26 fast, lightweight native Win32 tools**, classic Explorer tweaks, and a **Multi-Shell Companion Bridge**.
+<h1 align="center">Win32Bridge v2.1.0</h1>
 
-![Win32Bridge v2.0.0 Classic Win32 Control Center](docs/screenshot-hub.png)
-
-## What's New in v2.0.0 (Massive Release!)
-
-![Win32Bridge v2.0.0 Multi-Shell Companion Bridge](docs/screenshot-shells.png)
-
-1. **Multi-Shell Companion Bridge — Works with ANY Shell (`--applet shells` / `msdispatch.exe --shells`)**:
-   * Auto-detects **9 popular alternative Windows shells** — **Open-Shell**, **ExplorerPatcher**, **StartAllBack**, **Start11**, **RetroBar**, **Windhawk**, **Cairo Desktop**, **bbLean / Blackbox for Windows**, and **LiteStep** — **plus ANY custom shell `.exe`** you browse to!
-   * Set your preferred companion shell, launch its settings/executable, configure a per-user `HKCU\...\Winlogon\Shell` login replacement (with **1-click Reset to `explorer.exe`**), and apply the **Classic Desktop Profile** safety guard (verifies an alternative shell is installed before letting you disable UWP `StartMenuExperienceHost` & `ShellExperienceHost`).
-2. **Classic Explorer & Win10/11 Tweaks (`--applet tweaks` / `msdispatch.exe --tweaks`)**:
-   * 1-click reversible registry tweaks: Restore Classic Win11 Right-Click Context Menu, Always Show File Extensions, Show Hidden Files, Disable Lock Screen, Disable Windows Recall AI, Disable Bing Start Search, Show Taskbar Clock Seconds, and Disable Aero Shake — plus 1-click **Restart Explorer** and **Reset All to Windows Defaults**.
-3. **Win32 Clipboard History (`--applet clipboard` / `Ctrl+Alt+V`)**:
-   * Replaces the UWP `Win+V` panel with a fast searchable, pinnable Win32 clipboard history popup backed by dynamic `AddClipboardFormatListener` (with `SetClipboardViewer` fallback on WinXP SP3) and instant `SendInput(Ctrl+V)` pasting into your previous window.
-4. **Virtual Desktop & Window Switcher (`--applet desktops` / `Ctrl+Alt+T`)**:
-   * Replaces the heavy UWP Task View (`ms-taskswitcher:`) with an instant searchable Win32 window & `IVirtualDesktopManager` switcher + Previous / Next / New Virtual Desktop controls.
-5. **ScreenClip GDI Annotation Editor (`--applet flyout-clip` / `Ctrl+Alt+S`)**:
-   * Captures any screen region to clipboard and opens a native Win32 GDI **Annotator** with **Red Pen**, **Yellow Highlighter**, **Pointer Arrow**, **Rectangle**, **Black Redact Box**, **Undo (`Ctrl+Z`)**, **Copy**, and **Save PNG (WIC) / BMP (GDI)**. Hold `Ctrl` while dragging for silent copy-only, or `Shift` for instant Save PNG.
-6. **Classic Notification Center & Log (`--applet flyout-controls` / `Ctrl+Alt+A`)**:
-   * Upgraded Quick Controls popup with a persistent **Recent Notifications** log, `Test Toast` / `Clear Log` buttons, and quick launchers for Clipboard History & Virtual Desktops.
-7. **Display HDR Toggle & Per-Monitor DPI Scaling (`--applet display`)**:
-   * Dynamic `QueryDisplayConfig` / `DisplayConfigSetDeviceInfo` controls to toggle **HDR (Advanced Color)** and change **Per-Monitor DPI Scaling (100%–500%)** right next to Resolution, Refresh Rate, and Night Light warmth.
-8. **Sound Live VU Peak Meter & 1-Click Playback Device Switcher (`--applet sound`)**:
-   * Live 60ms WASAPI `IAudioMeterInformation` VU peak meter + 1-click Playback Device dropdown (`IPolicyConfig` COM) alongside per-app volume sliders.
-9. **Fast NTFS MFT Search (`--applet search` / `search-ms:`)**:
-   * Optional Administrator **NTFS MFT USN Journal** (`FSCTL_ENUM_USN_DATA`) drive-wide scan with automatic fallback to `FindFirstFileExW`, while continuing to block remote UNC/SMB phishing vectors.
-10. **Default Apps & File Associations Manager (`--applet defaultapps` / `ms-settings:defaultapps`)**:
-    * Inspects `.pdf`, `.png`, `.jpg`, `.mp4`, `.mp3`, `.txt`, `.html`, `.zip`, `http`, `https`, `mailto` (plus any custom extension) via `AssocQueryStringW`, assigns any Win32 `.exe` directly, and exports text backups.
-11. **Native WAV Sound Recorder (`--applet recorder` / `ms-soundrecorder:`) & Webcam Snapshot (`--applet camera` / `ms-camera:`)**:
-    * Pure Win32 `winmm` 44.1 kHz 16-bit PCM WAV microphone recorder with live VU bar & playback, plus dynamic `avicap32.dll` 30 FPS live webcam preview & BMP photo capture — working from **WinXP SP3 through Win11**.
-12. **Custom Route Override Editor (Tab 2 in Hub)**:
-    * Double-click or click **Edit Override...** on any of the 175+ `ms-*` routes to point it to any custom `.exe`, `applet:<id>`, or `block`, saved directly to `win32bridge.ini`.
-13. **Dark Titlebar / Light / Auto / Classic Win95-2000 3D Theme Engine**:
-    * Switch themes live in Tab 3 (uses dynamic `dwmapi.dll` immersive dark mode on Win10/11 and `uxtheme.dll` clear for crisp Classic 3D controls).
-14. **Portable `.w32b` Profile Export / Import**:
-    * Export all routes, custom overrides, preferred shell, theme, and Explorer tweaks into a single `.w32b` file and restore them on any PC in 1 click.
-15. **Windows XP SP3 32-bit Target (`Win32Bridge-v2.0.0-win32-xp-portable.zip`)**:
-    * Compiled with subsystem `5.01` and **audited to contain ZERO Vista+ static API imports** (`GetTickCount64`, `RegDeleteTreeW`, `InetNtopA`, `QueryFullProcessImageNameW`, `AddClipboardFormatListener`, `QueryDisplayConfig`, `SetSuspendState` are all dynamically resolved or replaced with pure C/XP fallbacks).
+<p align="center">
+  <strong>Zero-Dependency Native Win32 Replacement Suite for Windows <code>ms-*://</code> Protocols, Flyouts &amp; UWP Apps</strong><br>
+  Pure C/C++17 &bull; Windows XP SP3 (32-bit) through Windows 11 (64-bit) &bull; Multi-Shell Ready &bull; 100% Reversible
+</p>
 
 ---
 
-## UWP Component Manager (`--applet uwp`)
+![Win32Bridge v2.1.0 Colorful Beginner Simple Mode](docs/screenshot-simple.png)
+
+## Why Win32Bridge?
+
+Windows 8, 8.1, 10, and 11 route everyday system links (`ms-settings:*`, `ms-availablenetworks:`, `ms-screenclip:`, `ms-windows-defender:`, `ms-photos:`, `microsoft-edge:`, `search-ms:`) into heavy UWP / WinUI / WebView2 processes.
+
+**Win32Bridge** replaces them with **26 instant, classic native Win32 tools** compiled into two self-contained executables (`Win32Bridge` + `msdispatch`) that import **only** stock Windows system DLLs — no UWP, no XAML, no WebView2, no `.NET`, and no VC++/MinGW runtime redistributables.
+
+---
+
+## What's New in v2.1.0
+
+* **Colorful Beginner Simple Mode (Default) + 1-Click Advanced Mode Toggle**:
+  * Opens into 8 large, color-coded rounded cards (**Wi-Fi & Internet**, **Sound & Volume**, **Display & Night Light**, **Windows Updates**, **ScreenClip & Annotate**, **Clipboard & Desktops**, **Tweaks & Any Shell**, **UWP Bloat Manager**) plus 4 quick action pills.
+  * Switch anytime to **Advanced Mode** (`--advanced`) for all **26 classic tools**, **175+ `ms-*` routes**, custom route overrides, Theme Engine, and portable `.w32b` profiles.
+* **Custom Multi-Resolution Application Icon (`resources/win32bridge.ico`)**:
+  * Embedded across `Win32Bridge.exe`, `msdispatch.exe`, every applet window, the Taskbar Tray Companion, and both Inno Setup installers (`256×256` down to `16×16`).
+* **Wi-Fi Network Discovery Fix (Win11 24H2+, Async Scan & `netsh` Fallback)**:
+  * Fixes blank Wi-Fi lists caused by Windows 11 24H2+ `WlanGetAvailableNetworkList` Location blocks (`ERROR_ACCESS_DENIED`) with a **1-click `Fix Win11 Location Scan`** button.
+  * Adds **automatic `netsh wlan` fallback**, **saved-profile merging (`WlanGetProfileList`)**, **SSID deduplication** (strongest signal kept), **1.8s post-`WlanScan` auto-refresh**, and **Windows XP SP3 `WlanOpenHandle(1)`** fallback.
+* **Versioned Executable Filenames in Portable Builds**:
+  * Portable ZIPs ship versioned executables (`Win32Bridge-v2.1.0-x64.exe`, `msdispatch-v2.1.0-x64.exe`, `Win32Bridge-v2.1.0-x86.exe`, `Win32Bridge-v2.1.0-win32-xp.exe`) backed by automatic sibling resolution (`find_sibling_exe`), so renaming or running versioned binaries standalone works everywhere.
+* **Automated Unit & Live Wine64 Functional Test Suite**:
+  * Built-in `Win32Bridge --self-test` + `scripts/functional_test.sh` verifying icon resources, versioned sibling resolution, `netsh` Wi-Fi parsing, `.reg` export, and 12 live GUI windows under Xvfb + Wine64.
+
+---
+
+## Screenshots
+
+<details open>
+<summary><strong>Advanced Mode Control Center (26 Classic Tools)</strong></summary>
+
+![Win32Bridge v2.1.0 Advanced Mode](docs/screenshot-hub.png)
+
+</details>
+
+<details>
+<summary><strong>Multi-Shell Companion Bridge (Any Shell + Custom .exe)</strong></summary>
+
+![Win32Bridge Multi-Shell Companion Bridge](docs/screenshot-shells.png)
+
+</details>
+
+<details>
+<summary><strong>Wi-Fi &amp; Network Manager (with Win11 Location Fix &amp; netsh Fallback)</strong></summary>
+
+![Win32Bridge Wi-Fi Manager](docs/screenshot-wifi.png)
+
+</details>
+
+<details>
+<summary><strong>UWP Component Manager (Rename / Disable / Remove / 1-Click Restore)</strong></summary>
 
 ![Win32Bridge UWP Component Manager](docs/screenshot-uwp.png)
 
-* Catalogs **42 Windows 8–11 UWP SystemApps, Inbox Store packages, and UWP background services** grouped into 3 beginner safety tiers (`Safe (Bloat)`, `Win32Bridge Replaced`, `Advanced (Shell)`).
-* **Disable (IFEO + Services + Policies)**, **Rename (`.w32b_disabled`)**, **Remove (Appx Purge)**, and **1-Click Restore All** via `%APPDATA%\Win32Bridge\uwp_undo.manifest`.
+</details>
 
 ---
 
-## Global Hotkeys (When Tray Companion Is Running)
+## Which Download Should I Pick?
 
-| Hotkey | Action |
+Visit the [GitHub Releases](https://github.com/testednation/Win32Bridge/releases) page:
+
+| File | Best For | Inside |
+|---|---|---|
+| **`Win32Bridge-v2.1.0-Setup.exe`** | **Most Windows 7–11 users** (recommended) | Auto-selects native 64-bit or 32-bit, Start Menu shortcuts, optional auto-tray & clean uninstaller |
+| **`Win32Bridge-v2.1.0-win32-Setup.exe`** | **32-bit Windows** (or 32-bit install on 64-bit Windows) | WOW64-hardened 32-bit installer |
+| **`Win32Bridge-v2.1.0-win64-portable.zip`** | Portable / USB drive (64-bit) | `Win32Bridge-v2.1.0-x64.exe` + `msdispatch-v2.1.0-x64.exe` |
+| **`Win32Bridge-v2.1.0-win32-portable.zip`** | Portable / USB drive (32-bit) | `Win32Bridge-v2.1.0-x86.exe` + `msdispatch-v2.1.0-x86.exe` |
+| **`Win32Bridge-v2.1.0-win32-xp-portable.zip`** | **Windows XP SP3 (32-bit, subsystem `5.01`)** | `Win32Bridge-v2.1.0-win32-xp.exe` + `msdispatch-v2.1.0-win32-xp.exe` (audited zero Vista+ static imports) |
+| **`Win32Bridge-v2.1.0-win-msvc-*.zip`** | Native Visual Studio MSVC portable builds | Versioned `x64` / `x86` MSVC binaries |
+| **`SHA256SUMS.txt`** | Checksum verification | SHA-256 hashes for all release files |
+
+---
+
+## Feature Highlights
+
+### 1. Multi-Shell Companion Bridge (`--applet shells`)
+Works with **any** alternative Windows shell — not just Open-Shell:
+* **Auto-detects 9 shells**: **Open-Shell**, **ExplorerPatcher**, **StartAllBack**, **Start11**, **RetroBar**, **Windhawk**, **Cairo Desktop**, **bbLean / Blackbox**, and **LiteStep**.
+* **Custom Shell `.exe`**: Browse and register any custom shell executable.
+* Per-user `HKCU\...\Winlogon\Shell` switcher with **1-click Reset to `explorer.exe`** and a **Classic Desktop Profile** safety guard before disabling UWP `StartMenuExperienceHost`.
+
+### 2. Settings, Flyouts & Inbox App Replacements (26 Tools)
+* **System & Settings**: Wi-Fi Manager (WLANAPI + WPA2/WPA3 XML + Win11 Location fix + `netsh` fallback), WASAPI Sound & VU Peak Meter + Playback Device Switcher, Display Resolution/Hz/HDR/DPI/Night Light, Classic Windows Update (WUA COM), Privacy Permissions, Bluetooth & Installed Apps/Startup, Default Apps Manager (`AssocQueryStringW`), Classic Explorer & Win10/11 Tweaks, UWP Manager (Rename `.w32b_disabled` / Disable IFEO / Remove Appx / 1-Click Restore).
+* **Shell Flyouts**: Available Wi-Fi Networks, Quick Controls & Notification Log, 4-Mode Display Projection, **ScreenClip & GDI Annotation Editor** (Pen, Highlighter, Arrow, Rectangle, Redact Box, Undo, PNG/BMP), **Clipboard History** (Search/Pin/Paste), **Virtual Desktops & Window Switcher**, Emoji & Symbol Picker.
+* **Classic Built-in Apps**: Windows Defender (WMI + `MpCmdRun`), Stopwatch/Timer/World Clock, Package Store (`winget`), WIC Native Photo Viewer, Safe Local & Fast NTFS MFT Search (blocks remote UNC/SMB `search-ms:` phishing), **WAV Sound Recorder (44.1 kHz PCM)**, and **Webcam Snapshot (`avicap32.dll`)**.
+* **Customization & Portability**: Custom Route Override Editor for all 175+ `ms-*` routes, **Auto / Light / Dark Titlebar / Classic 3D** Theme Engine, and single-file **`.w32b` Profile Export/Import**.
+
+---
+
+## Global Hotkeys (Taskbar Tray Companion)
+
+| Hotkey | Tool |
 |---|---|
 | `Ctrl+Alt+A` | Quick Controls & Notification Log |
 | `Ctrl+Alt+N` | Available Wi-Fi Networks Flyout |
 | `Ctrl+Alt+V` | Clipboard History (Search / Pin / Paste) |
 | `Ctrl+Alt+T` | Virtual Desktops & Window Switcher |
 | `Ctrl+Alt+S` | ScreenClip & GDI Annotation Editor |
-| `Ctrl+Alt+P` | Display Projection (1–4) |
+| `Ctrl+Alt+P` | Display Projection (keys `1`–`4`) |
 | `Ctrl+Alt+E` | Emoji & Unicode Symbol Picker |
-| `Ctrl+Alt+W` | Open Win32Bridge Control Center Hub |
+| `Ctrl+Alt+W` | Open Win32Bridge Control Center |
 
 ---
 
-## Downloads & Architecture
-
-* **Zero external runtime dependencies**: Statically linked C++17 Win32 binaries importing **only** stock Windows system DLLs (no UWP, no WinUI/XAML, no WebView2, no .NET, no MinGW/VC++ redistributables).
-* **Installers & Portable Builds**:
-  * `Win32Bridge-v2.0.0-Setup.exe` — Unified Inno Setup 6 Installer (auto-selects native x64 on 64-bit Windows, x86 on 32-bit Windows).
-  * `Win32Bridge-v2.0.0-win32-Setup.exe` — Standalone 32-bit Installer (WOW64-safe on 64-bit Windows and native on 32-bit Windows).
-  * `Win32Bridge-v2.0.0-win64-portable.zip` / `win32-portable.zip` / `win32-xp-portable.zip` (MinGW-w64) + MSVC x64 & x86 portable ZIPs + `SHA256SUMS.txt`.
-
-## CLI Usage (`msdispatch.exe`)
+## CLI & Testing
 
 ```bat
-msdispatch.exe --hub                 :: Launch Win32Bridge Control Center GUI
-msdispatch.exe --tray                :: Launch Taskbar Tray Companion & Clipboard History
-msdispatch.exe --tweaks              :: Open Classic Explorer & Win10/11 Tweaks GUI
-msdispatch.exe --shells              :: Open Multi-Shell Companion Bridge GUI (Any Shell)
-msdispatch.exe --uwp                 :: Open UWP Rename / Disable / Remove Manager GUI
-msdispatch.exe --install             :: Backup & install HKCU protocol handlers
-msdispatch.exe --uninstall           :: Restore original Windows protocol defaults
-msdispatch.exe --status              :: Show active handler status for every ms-* scheme
-msdispatch.exe --list                :: List all 175+ built-in routes
-msdispatch.exe --test ms-settings:clipboard
-msdispatch.exe --export-reg handlers.reg
+Win32Bridge.exe --simple                :: Open Colorful Beginner Simple Mode
+Win32Bridge.exe --advanced              :: Open Full Advanced Control Center (26 tools)
+Win32Bridge.exe --tray                  :: Start Taskbar Tray Companion & Clipboard listener
+Win32Bridge.exe --self-test             :: Run built-in Win32 self-test (icon, routes, netsh parser)
+msdispatch.exe --install                :: Backup & register HKCU ms-* protocol handlers
+msdispatch.exe --uninstall              :: Restore stock Windows protocol handlers
+msdispatch.exe --test ms-settings:network-wifi
 ```
 
-## Building from Source
-
-### Linux Cross-Compile (Host Unit Tests + MinGW-w64 Win64, Win32 & WinXP SP3 + PE Audit)
+### Build & Functional Test from Source (Linux + MinGW-w64 + Wine64)
 ```bash
-chmod +x scripts/build_all.sh
-./scripts/build_all.sh v2.0.0
+./scripts/build_all.sh v2.1.0           # Linux unit tests + Win64/Win32/WinXP SP3 builds + PE audit
+./scripts/functional_test.sh v2.1.0     # Wine64 --self-test, CLI, .reg export & 12 live GUI smoke tests
 ```
 
-### Windows Native (MSVC / Visual Studio + Inno Setup 6)
+### Build on Windows (MSVC)
 ```bat
 cmake -S . -B build-x64 -A x64
 cmake --build build-x64 --config Release

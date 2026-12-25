@@ -311,6 +311,65 @@ static void test_shells_and_portable_profile() {
     CHECK(back.disabled_uwp_ids.size() == 3);
 }
 
+static void test_netsh_wifi_parsers_and_simple_mode() {
+    // 1. netsh wlan show networks mode=bssid (with duplicate multi-BSSID entries & WPA3/Open)
+    const char* netsh_nets =
+        "Interface name : Wi-Fi\r\n"
+        "There are 3 networks currently visible.\r\n\r\n"
+        "SSID 1 : CoffeeShop_Free\r\n"
+        "    Network type            : Infrastructure\r\n"
+        "    Authentication          : Open\r\n"
+        "    Encryption              : None\r\n"
+        "    BSSID 1                 : 11:22:33:44:55:66\r\n"
+        "         Signal             : 54%\r\n\r\n"
+        "SSID 2 : HomeFiber_6E\r\n"
+        "    Network type            : Infrastructure\r\n"
+        "    Authentication          : WPA3-Personal\r\n"
+        "    Encryption              : CCMP\r\n"
+        "    BSSID 1                 : aa:bb:cc:dd:ee:01\r\n"
+        "         Signal             : 72%\r\n"
+        "    BSSID 2                 : aa:bb:cc:dd:ee:02\r\n"
+        "         Signal             : 94%\r\n\r\n"
+        "SSID 3 : HomeFiber_6E\r\n"
+        "    Authentication          : WPA3-Personal\r\n"
+        "    BSSID 1                 : aa:bb:cc:dd:ee:03\r\n"
+        "         Signal             : 61%\r\n";
+
+    auto nets = w32b::parse_netsh_wlan_networks(netsh_nets);
+    CHECK(nets.size() == 2); // deduplicated HomeFiber_6E
+    CHECK(nets[0].ssid == "CoffeeShop_Free" && !nets[0].secured && nets[0].signal_pct == 54);
+    CHECK(nets[1].ssid == "HomeFiber_6E" && nets[1].secured && nets[1].wpa3 && nets[1].signal_pct == 94);
+
+    // 2. netsh wlan show profiles
+    const char* netsh_profs =
+        "Profiles on interface Wi-Fi:\r\n"
+        "    All User Profile     : HomeFiber_6E\r\n"
+        "    All User Profile     : OfficeCorp\r\n"
+        "    All User Profile     : HomeFiber_6E\r\n";
+    auto profs = w32b::parse_netsh_wlan_profiles(netsh_profs);
+    CHECK(profs.size() == 2);
+    CHECK(profs[0] == "HomeFiber_6E" && profs[1] == "OfficeCorp");
+
+    // 3. netsh wlan show interfaces (connected vs disconnected)
+    const char* netsh_if_conn =
+        "    State                  : connected\r\n"
+        "    SSID                   : HomeFiber_6E\r\n";
+    const char* netsh_if_disc =
+        "    State                  : disconnected\r\n"
+        "    SSID                   : HomeFiber_6E\r\n";
+    CHECK(w32b::parse_netsh_connected_ssid(netsh_if_conn) == "HomeFiber_6E");
+    CHECK(w32b::parse_netsh_connected_ssid(netsh_if_disc).empty());
+
+    // 4. simple_mode config persistence (default true, toggleable to false)
+    w32b::UserConfig def_cfg = w32b::parse_config_ini("");
+    CHECK(def_cfg.simple_mode == true);
+    def_cfg.simple_mode = false;
+    std::string ini = w32b::serialize_config_ini(def_cfg);
+    CHECK(ini.find("simple_mode=0") != std::string::npos);
+    w32b::UserConfig parsed = w32b::parse_config_ini(ini);
+    CHECK(parsed.simple_mode == false);
+}
+
 int main() {
     test_uri_parsing();
     test_edge_redirect();
@@ -320,6 +379,7 @@ int main() {
     test_wifi_xml_profiles();
     test_uwp_manager_core();
     test_shells_and_portable_profile();
+    test_netsh_wifi_parsers_and_simple_mode();
 
     if (g_failures == 0) {
         std::cout << "ALL WIN32BRIDGE CORE TESTS PASSED.\n";

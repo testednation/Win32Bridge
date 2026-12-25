@@ -227,8 +227,8 @@ bool launch_shell_command(const std::wstring& cmdline) {
     return ShellExecuteExW(&sei) != FALSE;
 }
 
-bool launch_sibling_exe(const std::wstring& exe_name, const std::wstring& args) {
-    std::wstring full = get_exe_dir() + L"\\" + exe_name;
+bool launch_self_exe(const std::wstring& args) {
+    std::wstring full = get_exe_path();
     SHELLEXECUTEINFOW sei = {};
     sei.cbSize = sizeof(sei);
     sei.fMask = SEE_MASK_FLAG_NO_UI;
@@ -237,6 +237,74 @@ bool launch_sibling_exe(const std::wstring& exe_name, const std::wstring& args) 
     sei.lpParameters = args.empty() ? nullptr : args.c_str();
     sei.nShow = SW_SHOWNORMAL;
     return ShellExecuteExW(&sei) != FALSE;
+}
+
+std::wstring find_sibling_exe(const std::wstring& base_name) {
+    std::wstring dir = get_exe_dir();
+    std::wstring stem = base_name;
+    if (stem.size() > 4) {
+        std::wstring tail = stem.substr(stem.size() - 4);
+        for (auto& c : tail) c = static_cast<wchar_t>(towlower(c));
+        if (tail == L".exe") stem.resize(stem.size() - 4);
+    }
+
+    // 1. If the running executable itself matches this stem (e.g. Win32Bridge-v2.1.0-x64.exe), reuse it!
+    std::wstring self = get_exe_path();
+    size_t sl = self.find_last_of(L"\\/");
+    std::wstring self_file = (sl != std::wstring::npos) ? self.substr(sl + 1) : self;
+    std::wstring self_low = self_file;
+    std::wstring stem_low = stem;
+    for (auto& c : self_low) c = static_cast<wchar_t>(towlower(c));
+    for (auto& c : stem_low) c = static_cast<wchar_t>(towlower(c));
+    if (self_low == stem_low + L".exe" || self_low.rfind(stem_low + L"-", 0) == 0) {
+        return self;
+    }
+
+    // 2. Check exact canonical filename in exe dir
+    std::wstring exact = dir + L"\\" + stem + L".exe";
+    if (GetFileAttributesW(exact.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        return exact;
+    }
+
+    // 3. Scan for versioned filename in exe dir (e.g. Win32Bridge-v2.1.0-x64.exe or msdispatch-v2.1.0-x64.exe)
+    std::wstring pattern = dir + L"\\" + stem + L"-*.exe";
+    WIN32_FIND_DATAW fd = {};
+    HANDLE hf = FindFirstFileW(pattern.c_str(), &fd);
+    if (hf != INVALID_HANDLE_VALUE) {
+        std::wstring found = dir + L"\\" + fd.cFileName;
+        FindClose(hf);
+        return found;
+    }
+    return exact;
+}
+
+bool launch_sibling_exe(const std::wstring& exe_name, const std::wstring& args) {
+    std::wstring full = find_sibling_exe(exe_name);
+    SHELLEXECUTEINFOW sei = {};
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_FLAG_NO_UI;
+    sei.lpVerb = L"open";
+    sei.lpFile = full.c_str();
+    sei.lpParameters = args.empty() ? nullptr : args.c_str();
+    sei.nShow = SW_SHOWNORMAL;
+    return ShellExecuteExW(&sei) != FALSE;
+}
+
+HICON get_app_icon(HINSTANCE hInst, bool small_icon) {
+    HINSTANCE mod = hInst ? hInst : GetModuleHandleW(nullptr);
+    int cx = GetSystemMetrics(small_icon ? SM_CXSMICON : SM_CXICON);
+    int cy = GetSystemMetrics(small_icon ? SM_CYSMICON : SM_CYICON);
+    HICON h = static_cast<HICON>(LoadImageW(mod, MAKEINTRESOURCEW(101), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR));
+    if (!h) h = LoadIconW(nullptr, IDI_APPLICATION);
+    return h;
+}
+
+void apply_app_icon(HINSTANCE hInst, HWND hwnd) {
+    if (!hwnd) return;
+    HICON big_ic = get_app_icon(hInst, false);
+    HICON sm_ic  = get_app_icon(hInst, true);
+    if (big_ic) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big_ic));
+    if (sm_ic)  SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(sm_ic));
 }
 
 bool launch_default_browser(const std::wstring& url, const std::wstring& custom_browser) {

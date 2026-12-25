@@ -1,8 +1,29 @@
 #include "w32b/wifi_xml.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <sstream>
 
 namespace w32b {
+
+namespace {
+
+std::string trim_ws(const std::string& s) {
+    size_t a = 0;
+    while (a < s.size() && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
+    size_t b = s.size();
+    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
+    return s.substr(a, b - a);
+}
+
+std::string lower_copy(const std::string& s) {
+    std::string out = s;
+    for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+} // namespace
 
 std::string xml_escape(const std::string& s) {
     std::string out;
@@ -105,6 +126,96 @@ std::string generate_wlan_profile_xml(const WifiProfileSpec& spec, std::string* 
 
     if (error_out) error_out->clear();
     return xml.str();
+}
+
+std::vector<NetshNetwork> parse_netsh_wlan_networks(const std::string& output) {
+    std::vector<NetshNetwork> out;
+    std::istringstream iss(output);
+    std::string line;
+    NetshNetwork cur;
+    bool have_cur = false;
+
+    auto commit = [&]() {
+        if (!have_cur || cur.ssid.empty()) return;
+        for (auto& existing : out) {
+            if (existing.ssid == cur.ssid) {
+                if (cur.signal_pct > existing.signal_pct) existing.signal_pct = cur.signal_pct;
+                if (existing.auth.empty() && !cur.auth.empty()) {
+                    existing.auth = cur.auth;
+                    existing.secured = cur.secured;
+                    existing.wpa3 = cur.wpa3;
+                }
+                return;
+            }
+        }
+        out.push_back(cur);
+    };
+
+    while (std::getline(iss, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        size_t colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        std::string key = trim_ws(line.substr(0, colon));
+        std::string val = trim_ws(line.substr(colon + 1));
+        std::string klow = lower_copy(key);
+
+        if (klow.rfind("ssid ", 0) == 0 && klow.rfind("bssid", 0) != 0) {
+            commit();
+            cur = NetshNetwork{};
+            cur.ssid = val;
+            have_cur = !val.empty();
+        } else if (have_cur && (klow == "authentication" || klow.find("auth") == 0)) {
+            cur.auth = val;
+            std::string vlow = lower_copy(val);
+            cur.secured = (vlow.find("open") == std::string::npos);
+            cur.wpa3 = (vlow.find("wpa3") != std::string::npos);
+        } else if (have_cur && (klow == "signal" || klow.find("signal") != std::string::npos)) {
+            int pct = static_cast<int>(std::strtol(val.c_str(), nullptr, 10));
+            if (pct > cur.signal_pct) cur.signal_pct = std::max(0, std::min(100, pct));
+        }
+    }
+    commit();
+    return out;
+}
+
+std::vector<std::string> parse_netsh_wlan_profiles(const std::string& output) {
+    std::vector<std::string> out;
+    std::istringstream iss(output);
+    std::string line;
+    while (std::getline(iss, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        size_t colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        std::string klow = lower_copy(trim_ws(line.substr(0, colon)));
+        std::string val = trim_ws(line.substr(colon + 1));
+        if (!val.empty() && klow.find("profile") != std::string::npos) {
+            if (std::find(out.begin(), out.end(), val) == out.end()) {
+                out.push_back(val);
+            }
+        }
+    }
+    return out;
+}
+
+std::string parse_netsh_connected_ssid(const std::string& output) {
+    std::istringstream iss(output);
+    std::string line;
+    bool is_connected = false;
+    std::string ssid;
+    while (std::getline(iss, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        size_t colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        std::string klow = lower_copy(trim_ws(line.substr(0, colon)));
+        std::string val = trim_ws(line.substr(colon + 1));
+        if (klow == "state") {
+            is_connected = (lower_copy(val).find("connected") != std::string::npos &&
+                            lower_copy(val).find("disconnected") == std::string::npos);
+        } else if (klow == "ssid") {
+            ssid = val;
+        }
+    }
+    return is_connected ? ssid : std::string{};
 }
 
 } // namespace w32b
