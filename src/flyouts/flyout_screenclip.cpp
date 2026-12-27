@@ -46,7 +46,7 @@ enum AnnotCtrl {
     ID_AN_SAVE = 7308,
 };
 
-constexpr int kToolbarH = 42;
+constexpr int kToolbarH = 48;
 
 bool save_hbitmap_bmp_gdi(HBITMAP hbmp, const std::wstring& path) {
     BITMAP bm = {};
@@ -191,11 +191,13 @@ struct AnnotState {
     HBITMAP base_bmp = nullptr;
     int img_w = 0;
     int img_h = 0;
+    bool dark = false;
     ToolKind active_tool = ToolKind::Pen;
     bool drawing = false;
     DrawOp current_op;
     std::vector<DrawOp> ops;
-    HWND lbl_tool = nullptr;
+    HWND tool_btns[5] = {};
+    std::wstring status_label = L"Red Pen";
 };
 
 HBITMAP render_annotated_bitmap(AnnotState* st) {
@@ -219,16 +221,19 @@ HBITMAP render_annotated_bitmap(AnnotState* st) {
     return out_bmp;
 }
 
-void update_tool_label(AnnotState* st) {
-    const wchar_t* name = L"Tool: Red Pen";
+void update_tool_buttons(AnnotState* st, HWND hwnd) {
     switch (st->active_tool) {
-        case ToolKind::Pen:       name = L"Tool: Red Pen"; break;
-        case ToolKind::Highlight: name = L"Tool: Highlighter"; break;
-        case ToolKind::Arrow:     name = L"Tool: Arrow"; break;
-        case ToolKind::Rect:      name = L"Tool: Rectangle"; break;
-        case ToolKind::Redact:    name = L"Tool: Redact Box"; break;
+        case ToolKind::Pen:       st->status_label = L"Red Pen"; break;
+        case ToolKind::Highlight: st->status_label = L"Highlighter"; break;
+        case ToolKind::Arrow:     st->status_label = L"Arrow"; break;
+        case ToolKind::Rect:      st->status_label = L"Rectangle"; break;
+        case ToolKind::Redact:    st->status_label = L"Redact Box"; break;
     }
-    if (st->lbl_tool) SetWindowTextW(st->lbl_tool, name);
+    for (int i = 0; i < 5; ++i) {
+        if (st->tool_btns[i]) InvalidateRect(st->tool_btns[i], nullptr, FALSE);
+    }
+    RECT bar = {560, 0, 900, kToolbarH};
+    InvalidateRect(hwnd, &bar, FALSE);
 }
 
 LRESULT CALLBACK annot_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -239,30 +244,47 @@ LRESULT CALLBACK annot_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st = reinterpret_cast<AnnotState*>(cs->lpCreateParams);
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
-            HWND b1 = CreateWindowExW(0, L"BUTTON", L"Pen",       WS_CHILD | WS_VISIBLE, 8,   7, 56, 28, hwnd, reinterpret_cast<HMENU>(ID_AN_PEN), st->hInst, nullptr);
-            HWND b2 = CreateWindowExW(0, L"BUTTON", L"Highlight", WS_CHILD | WS_VISIBLE, 68,  7, 74, 28, hwnd, reinterpret_cast<HMENU>(ID_AN_HI), st->hInst, nullptr);
-            HWND b3 = CreateWindowExW(0, L"BUTTON", L"Arrow",     WS_CHILD | WS_VISIBLE, 146, 7, 58, 28, hwnd, reinterpret_cast<HMENU>(ID_AN_ARROW), st->hInst, nullptr);
-            HWND b4 = CreateWindowExW(0, L"BUTTON", L"Box",       WS_CHILD | WS_VISIBLE, 208, 7, 48, 28, hwnd, reinterpret_cast<HMENU>(ID_AN_RECT), st->hInst, nullptr);
-            HWND b5 = CreateWindowExW(0, L"BUTTON", L"Redact",    WS_CHILD | WS_VISIBLE, 260, 7, 62, 28, hwnd, reinterpret_cast<HMENU>(ID_AN_REDACT), st->hInst, nullptr);
-            HWND b6 = CreateWindowExW(0, L"BUTTON", L"Undo",      WS_CHILD | WS_VISIBLE, 330, 7, 56, 28, hwnd, reinterpret_cast<HMENU>(ID_AN_UNDO), st->hInst, nullptr);
-            HWND b7 = CreateWindowExW(0, L"BUTTON", L"Copy",      WS_CHILD | WS_VISIBLE, 394, 7, 62, 28, hwnd, reinterpret_cast<HMENU>(ID_AN_COPY), st->hInst, nullptr);
-            HWND b8 = CreateWindowExW(0, L"BUTTON", L"Save PNG...", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 460, 7, 88, 28, hwnd, reinterpret_cast<HMENU>(ID_AN_SAVE), st->hInst, nullptr);
-            st->lbl_tool = CreateWindowExW(0, L"STATIC", L"Tool: Red Pen", WS_CHILD | WS_VISIBLE, 558, 12, 130, 20, hwnd, nullptr, st->hInst, nullptr);
+            UserConfig cfg = load_config_file(get_config_path_utf8());
+            st->dark = is_dark_theme_active(cfg.theme_mode);
+
+            st->tool_btns[0] = CreateWindowExW(0, L"BUTTON", L"Pen",       WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 10,  9, 56, 30, hwnd, reinterpret_cast<HMENU>(ID_AN_PEN), st->hInst, nullptr);
+            st->tool_btns[1] = CreateWindowExW(0, L"BUTTON", L"Highlight", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 72,  9, 76, 30, hwnd, reinterpret_cast<HMENU>(ID_AN_HI), st->hInst, nullptr);
+            st->tool_btns[2] = CreateWindowExW(0, L"BUTTON", L"Arrow",     WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 154, 9, 60, 30, hwnd, reinterpret_cast<HMENU>(ID_AN_ARROW), st->hInst, nullptr);
+            st->tool_btns[3] = CreateWindowExW(0, L"BUTTON", L"Box",       WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 220, 9, 50, 30, hwnd, reinterpret_cast<HMENU>(ID_AN_RECT), st->hInst, nullptr);
+            st->tool_btns[4] = CreateWindowExW(0, L"BUTTON", L"Redact",    WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 276, 9, 64, 30, hwnd, reinterpret_cast<HMENU>(ID_AN_REDACT), st->hInst, nullptr);
+            HWND b6 = CreateWindowExW(0, L"BUTTON", L"Undo",       WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 352, 9, 58, 30, hwnd, reinterpret_cast<HMENU>(ID_AN_UNDO), st->hInst, nullptr);
+            HWND b7 = CreateWindowExW(0, L"BUTTON", L"Copy",       WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 416, 9, 60, 30, hwnd, reinterpret_cast<HMENU>(ID_AN_COPY), st->hInst, nullptr);
+            HWND b8 = CreateWindowExW(0, L"BUTTON", L"Save PNG...",WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 482, 9, 92, 30, hwnd, reinterpret_cast<HMENU>(ID_AN_SAVE), st->hInst, nullptr);
 
             HWND tip = create_tooltip(st->hInst, hwnd);
-            add_tooltip(tip, hwnd, b1, L"Freehand red pen for circling or writing notes.");
-            add_tooltip(tip, hwnd, b2, L"Semi-transparent yellow highlighter marker.");
-            add_tooltip(tip, hwnd, b3, L"Drag from start to end to draw a red pointer arrow.");
-            add_tooltip(tip, hwnd, b4, L"Drag to draw a red highlight rectangle.");
-            add_tooltip(tip, hwnd, b5, L"Drag to permanently black out sensitive info (passwords, emails, keys).");
+            add_tooltip(tip, hwnd, st->tool_btns[0], L"Freehand red pen for circling or writing notes.");
+            add_tooltip(tip, hwnd, st->tool_btns[1], L"Semi-transparent yellow highlighter marker.");
+            add_tooltip(tip, hwnd, st->tool_btns[2], L"Drag from start to end to draw a red pointer arrow.");
+            add_tooltip(tip, hwnd, st->tool_btns[3], L"Drag to draw a red highlight rectangle.");
+            add_tooltip(tip, hwnd, st->tool_btns[4], L"Drag to permanently black out sensitive info (passwords, emails, keys).");
             add_tooltip(tip, hwnd, b6, L"Undo the last annotation stroke (Ctrl+Z).");
             add_tooltip(tip, hwnd, b7, L"Copy the annotated screenshot to the Windows clipboard.");
             add_tooltip(tip, hwnd, b8, L"Save the annotated screenshot as a PNG or BMP file.");
 
-            apply_font_to_children(hwnd, get_ui_font());
-            UserConfig cfg = load_config_file(get_config_path_utf8());
-            apply_window_theme(hwnd, cfg.theme_mode);
+            apply_winui3_window_frame(hwnd, st->dark, false);
             return 0;
+        }
+
+        case WM_DRAWITEM: {
+            auto* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+            if (!st || !dis) break;
+            UINT id = dis->CtlID;
+            if (id == ID_AN_SAVE) {
+                draw_fluent_button(dis, FluentBtnStyle::Accent, st->dark);
+                return TRUE;
+            }
+            if (id >= ID_AN_PEN && id <= ID_AN_REDACT) {
+                bool active = (static_cast<int>(id - ID_AN_PEN) == static_cast<int>(st->active_tool));
+                draw_fluent_button(dis, active ? FluentBtnStyle::Accent : FluentBtnStyle::Standard, st->dark);
+                return TRUE;
+            }
+            draw_fluent_button(dis, FluentBtnStyle::Standard, st->dark);
+            return TRUE;
         }
 
         case WM_LBUTTONDOWN: {
@@ -330,11 +352,11 @@ LRESULT CALLBACK annot_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_COMMAND:
             switch (LOWORD(wp)) {
-                case ID_AN_PEN:    st->active_tool = ToolKind::Pen;       update_tool_label(st); break;
-                case ID_AN_HI:     st->active_tool = ToolKind::Highlight; update_tool_label(st); break;
-                case ID_AN_ARROW:  st->active_tool = ToolKind::Arrow;     update_tool_label(st); break;
-                case ID_AN_RECT:   st->active_tool = ToolKind::Rect;      update_tool_label(st); break;
-                case ID_AN_REDACT: st->active_tool = ToolKind::Redact;    update_tool_label(st); break;
+                case ID_AN_PEN:    st->active_tool = ToolKind::Pen;       update_tool_buttons(st, hwnd); break;
+                case ID_AN_HI:     st->active_tool = ToolKind::Highlight; update_tool_buttons(st, hwnd); break;
+                case ID_AN_ARROW:  st->active_tool = ToolKind::Arrow;     update_tool_buttons(st, hwnd); break;
+                case ID_AN_RECT:   st->active_tool = ToolKind::Rect;      update_tool_buttons(st, hwnd); break;
+                case ID_AN_REDACT: st->active_tool = ToolKind::Redact;    update_tool_buttons(st, hwnd); break;
                 case ID_AN_UNDO:
                     if (!st->ops.empty()) {
                         st->ops.pop_back();
@@ -345,7 +367,9 @@ LRESULT CALLBACK annot_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     HBITMAP flat = render_annotated_bitmap(st);
                     copy_bitmap_to_clipboard(hwnd, flat);
                     DeleteObject(flat);
-                    SetWindowTextW(st->lbl_tool, L"Copied!");
+                    st->status_label = L"Copied!";
+                    RECT bar = {580, 0, 900, kToolbarH};
+                    InvalidateRect(hwnd, &bar, FALSE);
                     break;
                 }
                 case ID_AN_SAVE: {
@@ -364,34 +388,48 @@ LRESULT CALLBACK annot_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         bool ok = (ofn.nFilterIndex == 2) ? save_hbitmap_bmp_gdi(flat, path)
                                                           : save_hbitmap_png_wic(flat, path);
                         DeleteObject(flat);
-                        SetWindowTextW(st->lbl_tool, ok ? L"Saved!" : L"Save failed");
+                        st->status_label = ok ? L"Saved!" : L"Save failed";
+                        RECT bar = {580, 0, 900, kToolbarH};
+                        InvalidateRect(hwnd, &bar, FALSE);
                     }
                     break;
                 }
             }
             return 0;
 
-        case WM_CTLCOLORSTATIC: {
-            HDC dc = reinterpret_cast<HDC>(wp);
-            static HBRUSH s_navy_br = CreateSolidBrush(kColNavy);
-            SetTextColor(dc, RGB(236, 243, 255));
-            SetBkColor(dc, kColNavy);
-            return reinterpret_cast<LRESULT>(s_navy_br);
-        }
-
         case WM_PAINT: {
             PAINTSTRUCT ps = {};
             HDC dc = BeginPaint(hwnd, &ps);
             RECT cr = {};
             GetClientRect(hwnd, &cr);
+            FluentPalette pal = get_fluent_palette(st ? st->dark : false);
+
+            // Modern WinUI 3 Fluent Mica toolbar
             RECT bar = {0, 0, cr.right, kToolbarH};
-            HBRUSH navy = CreateSolidBrush(kColNavy);
-            FillRect(dc, &bar, navy);
-            DeleteObject(navy);
-            RECT gold = {0, kToolbarH - 2, cr.right, kToolbarH};
-            HBRUSH gbr = CreateSolidBrush(kColGold);
-            FillRect(dc, &gold, gbr);
-            DeleteObject(gbr);
+            HBRUSH tbr = CreateSolidBrush(pal.bg);
+            FillRect(dc, &bar, tbr);
+            DeleteObject(tbr);
+
+            RECT line = {0, kToolbarH - 1, cr.right, kToolbarH};
+            HBRUSH lbr = CreateSolidBrush(pal.border_strong);
+            FillRect(dc, &line, lbr);
+            DeleteObject(lbr);
+
+            // Vertical subtle divider between drawing tools & file actions
+            HPEN dp = CreatePen(PS_SOLID, 1, pal.border);
+            HGDIOBJ odp = SelectObject(dc, dp);
+            MoveToEx(dc, 345, 11, nullptr);
+            LineTo(dc, 345, kToolbarH - 11);
+            SelectObject(dc, odp);
+            DeleteObject(dp);
+
+            // Active tool status pill on right
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, pal.text_muted);
+            HGDIOBJ of = SelectObject(dc, get_fluent_font(12, FW_SEMIBOLD));
+            RECT lr = {584, 0, cr.right - 12, kToolbarH};
+            DrawTextW(dc, st->status_label.c_str(), -1, &lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(dc, of);
 
             HDC src_dc = CreateCompatibleDC(dc);
             HGDIOBJ old = SelectObject(src_dc, st->base_bmp);
@@ -436,8 +474,8 @@ void launch_annotation_editor(HINSTANCE hInst, HBITMAP crop_bmp, int w, int h) {
 
     RECT wa = {};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
-    int win_w = std::min<int>(wa.right - wa.left - 40, std::max<int>(700, w + 24));
-    int win_h = std::min<int>(wa.bottom - wa.top - 40, std::max<int>(260, h + kToolbarH + 46));
+    int win_w = std::min<int>(wa.right - wa.left - 40, std::max<int>(720, w + 24));
+    int win_h = std::min<int>(wa.bottom - wa.top - 40, std::max<int>(280, h + kToolbarH + 46));
 
     HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"Win32Bridge ScreenClip — Annotate & Save",
         WS_OVERLAPPEDWINDOW,
@@ -448,7 +486,7 @@ void launch_annotation_editor(HINSTANCE hInst, HBITMAP crop_bmp, int w, int h) {
 }
 
 // ============================================================================
-// Fullscreen Region Capture Overlay
+// Fullscreen Region Capture Overlay (WinUI 3 Floating Pill Bar + Corner Handles)
 // ============================================================================
 
 struct ClipState {
@@ -609,7 +647,6 @@ LRESULT CALLBACK clip_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 RECT r = norm_rect(st->pt_start, st->pt_curr);
                 bool shift_save = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
                 bool ctrl_quick = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-                // Default copies to clipboard AND opens Annotation Editor; hold Ctrl for silent copy, Shift for instant Save PNG
                 finish_capture(st, hwnd, r, shift_save, !shift_save && !ctrl_quick);
                 DestroyWindow(hwnd);
             }
@@ -642,22 +679,81 @@ LRESULT CALLBACK clip_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int rh = r.bottom - r.top;
                 if (rw > 0 && rh > 0) {
                     BitBlt(dc, r.left, r.top, rw, rh, st->mem_dc, r.left, r.top, SRCCOPY);
-                    HPEN pen = CreatePen(PS_SOLID, 2, RGB(0, 174, 255));
+                    HPEN pen = CreatePen(PS_SOLID, 2, RGB(96, 205, 255));
                     HGDIOBJ old_p = SelectObject(dc, pen);
                     HGDIOBJ old_b = SelectObject(dc, GetStockObject(NULL_BRUSH));
                     Rectangle(dc, r.left, r.top, r.right, r.bottom);
                     SelectObject(dc, old_b);
                     SelectObject(dc, old_p);
                     DeleteObject(pen);
+
+                    // Crisp WinUI 3 corner grab handles
+                    HBRUSH hbr = CreateSolidBrush(RGB(255, 255, 255));
+                    HPEN hpen = CreatePen(PS_SOLID, 1, RGB(0, 103, 192));
+                    HGDIOBJ ob2 = SelectObject(dc, hbr);
+                    HGDIOBJ op2 = SelectObject(dc, hpen);
+                    POINT corners[4] = {{r.left, r.top}, {r.right, r.top}, {r.left, r.bottom}, {r.right, r.bottom}};
+                    for (const auto& pt : corners) {
+                        Ellipse(dc, pt.x - 4, pt.y - 4, pt.x + 5, pt.y + 5);
+                    }
+                    SelectObject(dc, ob2);
+                    SelectObject(dc, op2);
+                    DeleteObject(hbr);
+                    DeleteObject(hpen);
+
+                    // Live floating dimension pill badge
+                    std::wstring dim_txt = std::to_wstring(rw) + L" \u00D7 " + std::to_wstring(rh) + L" px";
+                    int py = (r.top > 34) ? (r.top - 28) : (r.bottom + 8);
+                    RECT dpill = {r.left, py, r.left + 98, py + 22};
+                    HBRUSH dbr = CreateSolidBrush(RGB(32, 32, 32));
+                    HPEN dpen = CreatePen(PS_SOLID, 1, RGB(96, 205, 255));
+                    HGDIOBJ ob3 = SelectObject(dc, dbr);
+                    HGDIOBJ op3 = SelectObject(dc, dpen);
+                    RoundRect(dc, dpill.left, dpill.top, dpill.right, dpill.bottom, 10, 10);
+                    SelectObject(dc, ob3);
+                    SelectObject(dc, op3);
+                    DeleteObject(dbr);
+                    DeleteObject(dpen);
+
+                    SetBkMode(dc, TRANSPARENT);
+                    SetTextColor(dc, RGB(244, 244, 244));
+                    HGDIOBJ of2 = SelectObject(dc, get_fluent_font(11, FW_SEMIBOLD));
+                    DrawTextW(dc, dim_txt.c_str(), -1, &dpill, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                    SelectObject(dc, of2);
                 }
             }
 
-            SetBkColor(dc, RGB(24, 24, 24));
-            SetTextColor(dc, RGB(255, 255, 255));
-            SelectObject(dc, get_ui_font());
-            const wchar_t* banner = L"  Drag to Copy + Annotate  |  Hold Ctrl = Quick Copy Only  |  Hold Shift = Save PNG  |  F = Fullscreen  |  Esc = Cancel  ";
-            RECT br = {0, 12, st->vw, 38};
-            DrawTextW(dc, banner, -1, &br, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+            // Centered Floating WinUI 3 Dark Pill Instruction Bar at top of screen
+            int pill_w = std::min(680, st->vw - 32);
+            int pill_x = (st->vw - pill_w) / 2;
+            RECT pill = {pill_x, 14, pill_x + pill_w, 50};
+            HBRUSH pbr = CreateSolidBrush(RGB(32, 32, 32));
+            HPEN ppen = CreatePen(PS_SOLID, 1, RGB(82, 82, 82));
+            HGDIOBJ ob = SelectObject(dc, pbr);
+            HGDIOBJ op = SelectObject(dc, ppen);
+            RoundRect(dc, pill.left, pill.top, pill.right, pill.bottom, 16, 16);
+            SelectObject(dc, ob);
+            SelectObject(dc, op);
+            DeleteObject(pbr);
+            DeleteObject(ppen);
+
+            HBRUSH abr = CreateSolidBrush(RGB(96, 205, 255));
+            HPEN ap = CreatePen(PS_SOLID, 1, RGB(96, 205, 255));
+            HGDIOBJ ob4 = SelectObject(dc, abr);
+            HGDIOBJ op4 = SelectObject(dc, ap);
+            RoundRect(dc, pill.left + 10, pill.top + 9, pill.left + 14, pill.bottom - 9, 4, 4);
+            SelectObject(dc, ob4);
+            SelectObject(dc, op4);
+            DeleteObject(abr);
+            DeleteObject(ap);
+
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, RGB(244, 244, 244));
+            HGDIOBJ of = SelectObject(dc, get_fluent_font(12, FW_SEMIBOLD));
+            const wchar_t* banner = L"Drag to Snip & Annotate   \u2022   Ctrl = Quick Copy   \u2022   Shift = Save PNG   \u2022   F = Fullscreen   \u2022   Esc = Cancel";
+            RECT br = {pill.left + 20, pill.top, pill.right - 12, pill.bottom};
+            DrawTextW(dc, banner, -1, &br, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(dc, of);
 
             EndPaint(hwnd, &ps);
             return 0;

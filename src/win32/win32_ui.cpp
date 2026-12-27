@@ -545,19 +545,8 @@ void apply_window_theme(HWND hwnd, const std::string& theme_mode) {
         return;
     }
 
-    BOOL dark = is_dark_theme_active(theme_mode) ? TRUE : FALSE;
-    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
-    if (dwm) {
-        using DwmSetAttrFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
-        auto fn = reinterpret_cast<DwmSetAttrFn>(GetProcAddress(dwm, "DwmSetWindowAttribute"));
-        if (fn) {
-            // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 20H1+/Win11), 19 = Win10 1903
-            if (FAILED(fn(hwnd, 20, &dark, sizeof(dark)))) {
-                fn(hwnd, 19, &dark, sizeof(dark));
-            }
-        }
-        FreeLibrary(dwm);
-    }
+    bool dark = is_dark_theme_active(theme_mode);
+    apply_winui3_window_frame(hwnd, dark, false);
 }
 
 static std::string escape_line_utf8(const std::string& in) {
@@ -731,6 +720,41 @@ bool clear_notification_log() {
     return true;
 }
 
+FluentPalette get_fluent_palette(bool dark) {
+    FluentPalette p;
+    p.dark = dark;
+    if (dark) {
+        p.bg            = RGB(32, 32, 32);    // WinUI 3 Dark Mica
+        p.card          = RGB(45, 45, 45);    // Elevated Dark Card
+        p.card_hover    = RGB(56, 56, 56);
+        p.card_pressed  = RGB(39, 39, 39);
+        p.border        = RGB(64, 64, 64);
+        p.border_strong = RGB(82, 82, 82);
+        p.accent        = RGB(96, 205, 255);  // WinUI 3 Dark Accent Blue
+        p.accent_hover  = RGB(122, 215, 255);
+        p.accent_text   = RGB(12, 18, 26);
+        p.text          = RGB(244, 244, 244);
+        p.text_muted    = RGB(178, 184, 194);
+        p.track_bg      = RGB(74, 74, 74);
+        p.input_bg      = RGB(50, 50, 50);
+    } else {
+        p.bg            = RGB(243, 244, 248); // WinUI 3 Light Mica / Acrylic
+        p.card          = RGB(255, 255, 255); // Crisp Elevated Card
+        p.card_hover    = RGB(246, 248, 252);
+        p.card_pressed  = RGB(236, 240, 247);
+        p.border        = RGB(224, 228, 236);
+        p.border_strong = RGB(198, 206, 218);
+        p.accent        = RGB(0, 103, 192);   // WinUI 3 Light Accent Cobalt (#0067C0)
+        p.accent_hover  = RGB(0, 120, 212);
+        p.accent_text   = RGB(255, 255, 255);
+        p.text          = RGB(24, 28, 34);
+        p.text_muted    = RGB(94, 104, 118);
+        p.track_bg      = RGB(204, 211, 222);
+        p.input_bg      = RGB(255, 255, 255);
+    }
+    return p;
+}
+
 HBRUSH get_canvas_brush() {
     static HBRUSH s_br = CreateSolidBrush(kColCanvas);
     return s_br;
@@ -741,37 +765,386 @@ HBRUSH get_surface_brush() {
     return s_br;
 }
 
-HFONT get_header_title_font() {
-    static HFONT s_f = nullptr;
-    if (!s_f) {
-        s_f = CreateFontW(-18, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+HFONT get_fluent_font(int px_height, int weight) {
+    struct CachedFont { int px; int wt; HFONT hf; };
+    static CachedFont cache[24] = {};
+    static int count = 0;
+    for (int i = 0; i < count; ++i) {
+        if (cache[i].px == px_height && cache[i].wt == weight) return cache[i].hf;
+    }
+    HFONT f = CreateFontW(-px_height, 0, 0, 0, weight, FALSE, FALSE, FALSE,
                           DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                           CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-        if (!s_f) s_f = get_ui_bold_font();
+    if (!f) f = get_ui_font();
+    if (count < 24) {
+        cache[count++] = {px_height, weight, f};
     }
-    return s_f;
+    return f;
+}
+
+HFONT get_header_title_font() {
+    return get_fluent_font(18, FW_SEMIBOLD);
 }
 
 HFONT get_header_sub_font() {
-    static HFONT s_f = nullptr;
-    if (!s_f) {
-        s_f = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                          DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-        if (!s_f) s_f = get_ui_font();
-    }
-    return s_f;
+    return get_fluent_font(12, FW_NORMAL);
 }
 
 HFONT get_section_font() {
-    static HFONT s_f = nullptr;
-    if (!s_f) {
-        s_f = CreateFontW(-13, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-                          DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-        if (!s_f) s_f = get_ui_bold_font();
+    return get_fluent_font(13, FW_SEMIBOLD);
+}
+
+void apply_winui3_window_frame(HWND hwnd, bool dark, bool borderless_popup) {
+    if (!hwnd) return;
+    bool dwm_rounded = false;
+    HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+    if (dwm) {
+        using DwmSetAttrFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+        auto fn = reinterpret_cast<DwmSetAttrFn>(GetProcAddress(dwm, "DwmSetWindowAttribute"));
+        if (fn) {
+            BOOL d = dark ? TRUE : FALSE;
+            if (FAILED(fn(hwnd, 20, &d, sizeof(d)))) {
+                fn(hwnd, 19, &d, sizeof(d));
+            }
+            // DWMWA_WINDOW_CORNER_PREFERENCE (33) = DWMWCP_ROUND (2) — native Win11 rounded corners + shadow!
+            DWORD corner = 2;
+            if (SUCCEEDED(fn(hwnd, 33, &corner, sizeof(corner)))) {
+                dwm_rounded = true;
+            }
+            // DWMWA_BORDER_COLOR (34) — refined Fluent outer stroke
+            FluentPalette pal = get_fluent_palette(dark);
+            COLORREF bdr = pal.border_strong;
+            fn(hwnd, 34, &bdr, sizeof(bdr));
+        }
+        FreeLibrary(dwm);
     }
-    return s_f;
+
+    // Fallback crisp rounded corner region on Win7/8/10/Wine borderless popups!
+    if (borderless_popup && !dwm_rounded) {
+        RECT wr = {};
+        GetWindowRect(hwnd, &wr);
+        int w = wr.right - wr.left;
+        int h = wr.bottom - wr.top;
+        if (w > 20 && h > 20) {
+            HRGN rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, 18, 18);
+            if (rgn) SetWindowRgn(hwnd, rgn, TRUE);
+        }
+    }
+}
+
+void draw_fluent_card(HDC dc, RECT r, const FluentPalette& p, int radius, bool filled_accent) {
+    COLORREF fill = filled_accent ? p.accent : p.card;
+    COLORREF bdr  = filled_accent ? p.accent : p.border;
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, bdr);
+    HGDIOBJ ob = SelectObject(dc, br);
+    HGDIOBJ op = SelectObject(dc, pen);
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(br);
+    DeleteObject(pen);
+
+    // Subtle Fluent bottom elevation bevel line
+    if (!filled_accent && (r.right - r.left) > radius * 2) {
+        HPEN bpen = CreatePen(PS_SOLID, 1, p.border_strong);
+        HGDIOBJ op2 = SelectObject(dc, bpen);
+        MoveToEx(dc, r.left + radius / 2, r.bottom - 1, nullptr);
+        LineTo(dc, r.right - radius / 2, r.bottom - 1);
+        SelectObject(dc, op2);
+        DeleteObject(bpen);
+    }
+}
+
+void draw_fluent_flyout_bg(HDC dc, HWND hwnd, const FluentPalette& p) {
+    RECT cr = {};
+    GetClientRect(hwnd, &cr);
+    HBRUSH bg = CreateSolidBrush(p.bg);
+    FillRect(dc, &cr, bg);
+    DeleteObject(bg);
+
+    // Crisp outer rounded WinUI 3 elevation hairline
+    HPEN pen = CreatePen(PS_SOLID, 1, p.border_strong);
+    HGDIOBJ op = SelectObject(dc, pen);
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    RoundRect(dc, 0, 0, cr.right, cr.bottom, 16, 16);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(pen);
+}
+
+static std::wstring unescape_win32_amp(const wchar_t* text) {
+    std::wstring clean;
+    if (!text) return clean;
+    for (size_t i = 0; text[i]; ++i) {
+        if (text[i] == L'&' && text[i + 1] == L'&') {
+            clean.push_back(L'&');
+            ++i;
+        } else {
+            clean.push_back(text[i]);
+        }
+    }
+    return clean;
+}
+
+void draw_fluent_button(const DRAWITEMSTRUCT* dis, FluentBtnStyle style, bool dark,
+                        bool active_state, const wchar_t* glyph, const wchar_t* sublabel) {
+    if (!dis) return;
+    HDC dc = dis->hDC;
+    RECT r = dis->rcItem;
+    FluentPalette p = get_fluent_palette(dark);
+    bool pressed  = (dis->itemState & ODS_SELECTED) != 0;
+    bool focused  = (dis->itemState & ODS_FOCUS) != 0;
+    bool disabled = (dis->itemState & ODS_DISABLED) != 0;
+
+    // Clear corners to parent bg
+    HBRUSH bg_br = CreateSolidBrush(p.bg);
+    FillRect(dc, &r, bg_br);
+    DeleteObject(bg_br);
+
+    RECT cr = r;
+    if (pressed) OffsetRect(&cr, 0, 1);
+
+    wchar_t raw_txt[256] = {};
+    GetWindowTextW(dis->hwndItem, raw_txt, 255);
+    std::wstring label = unescape_win32_amp(raw_txt);
+
+    COLORREF fill = p.card;
+    COLORREF bdr  = p.border;
+    COLORREF txt  = p.text;
+    COLORREF sub_c = p.text_muted;
+    int radius = 8;
+
+    if (style == FluentBtnStyle::Accent || (style == FluentBtnStyle::ToggleTile && active_state)) {
+        fill  = pressed ? p.accent_hover : p.accent;
+        bdr   = p.accent;
+        txt   = p.accent_text;
+        sub_c = p.accent_text;
+        radius = (style == FluentBtnStyle::ToggleTile) ? 10 : 8;
+    } else if (style == FluentBtnStyle::Subtle) {
+        fill = pressed ? p.card_pressed : (focused ? p.card_hover : p.bg);
+        bdr  = pressed ? p.border : (focused ? p.border : p.bg);
+        txt  = p.text;
+        radius = 8;
+    } else if (style == FluentBtnStyle::ListCard) {
+        fill = active_state ? p.card_hover : (pressed ? p.card_pressed : p.card);
+        bdr  = active_state ? p.accent : p.border;
+        radius = 10;
+    } else if (style == FluentBtnStyle::ToggleTile) {
+        fill = pressed ? p.card_pressed : p.card;
+        bdr  = p.border;
+        radius = 10;
+    } else { // Standard
+        fill = pressed ? p.card_pressed : p.card;
+        bdr  = focused ? p.accent : p.border;
+        radius = 8;
+    }
+
+    if (disabled) {
+        fill = p.card_pressed;
+        bdr  = p.border;
+        txt  = p.text_muted;
+    }
+
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, (focused && style != FluentBtnStyle::Subtle) ? 2 : 1, bdr);
+    HGDIOBJ ob = SelectObject(dc, br);
+    HGDIOBJ op = SelectObject(dc, pen);
+    RoundRect(dc, cr.left, cr.top, cr.right, cr.bottom, radius, radius);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(br);
+    DeleteObject(pen);
+
+    // Subtle Fluent bottom bevel on elevated non-accent buttons
+    if (!disabled && !pressed && style != FluentBtnStyle::Subtle && style != FluentBtnStyle::Accent &&
+        !(style == FluentBtnStyle::ToggleTile && active_state)) {
+        HPEN bp = CreatePen(PS_SOLID, 1, p.border_strong);
+        HGDIOBJ op2 = SelectObject(dc, bp);
+        MoveToEx(dc, cr.left + 5, cr.bottom - 1, nullptr);
+        LineTo(dc, cr.right - 5, cr.bottom - 1);
+        SelectObject(dc, op2);
+        DeleteObject(bp);
+    }
+
+    SetBkMode(dc, TRANSPARENT);
+    if (style == FluentBtnStyle::ToggleTile) {
+        if (glyph && glyph[0]) {
+            RECT gr = {cr.left + 4, cr.top + 6, cr.right - 4, cr.top + 28};
+            SetTextColor(dc, txt);
+            HGDIOBJ of = SelectObject(dc, get_fluent_font(15, FW_SEMIBOLD));
+            DrawTextW(dc, glyph, -1, &gr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(dc, of);
+        }
+        RECT lr = {cr.left + 4, (glyph && glyph[0]) ? cr.top + 27 : cr.top + 4, cr.right - 4, cr.bottom - 4};
+        SetTextColor(dc, txt);
+        HGDIOBJ of = SelectObject(dc, get_fluent_font(11, active_state ? FW_SEMIBOLD : FW_NORMAL));
+        DrawTextW(dc, label.c_str(), -1, &lr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(dc, of);
+    } else if (style == FluentBtnStyle::ListCard) {
+        int lx = cr.left + 14;
+        if (active_state) {
+            RECT pill = {cr.left + 4, cr.top + 12, cr.left + 8, cr.bottom - 12};
+            HBRUSH pb = CreateSolidBrush(p.accent);
+            FillRect(dc, &pill, pb);
+            DeleteObject(pb);
+        }
+        if (glyph && glyph[0]) {
+            RECT gr = {cr.left + 12, cr.top + 6, cr.left + 46, cr.bottom - 6};
+            SetTextColor(dc, active_state ? p.accent : p.text);
+            HGDIOBJ of = SelectObject(dc, get_fluent_font(18, FW_SEMIBOLD));
+            DrawTextW(dc, glyph, -1, &gr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(dc, of);
+            lx = cr.left + 64;
+        }
+        if (sublabel && sublabel[0]) {
+            RECT tr = {lx, cr.top + 10, cr.right - 12, cr.top + 30};
+            SetTextColor(dc, txt);
+            HGDIOBJ of = SelectObject(dc, get_fluent_font(13, FW_SEMIBOLD));
+            DrawTextW(dc, label.c_str(), -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            RECT sr = {lx, cr.top + 30, cr.right - 12, cr.bottom - 8};
+            SetTextColor(dc, sub_c);
+            SelectObject(dc, get_fluent_font(11, FW_NORMAL));
+            DrawTextW(dc, sublabel, -1, &sr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(dc, of);
+        } else {
+            RECT tr = {lx, cr.top + 4, cr.right - 12, cr.bottom - 4};
+            SetTextColor(dc, txt);
+            HGDIOBJ of = SelectObject(dc, get_fluent_font(13, FW_SEMIBOLD));
+            DrawTextW(dc, label.c_str(), -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(dc, of);
+        }
+    } else {
+        SetTextColor(dc, txt);
+        HGDIOBJ of = SelectObject(dc, get_fluent_font(12, (style == FluentBtnStyle::Accent) ? FW_SEMIBOLD : FW_NORMAL));
+        DrawTextW(dc, label.c_str(), -1, &cr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(dc, of);
+    }
+}
+
+void draw_fluent_slider(HDC dc, RECT r, int value, int min_v, int max_v, bool dark,
+                        const wchar_t* icon_glyph, const wchar_t* label, const wchar_t* val_text) {
+    FluentPalette p = get_fluent_palette(dark);
+    if (max_v <= min_v) max_v = min_v + 1;
+    value = std::max(min_v, std::min(max_v, value));
+    double frac = static_cast<double>(value - min_v) / static_cast<double>(max_v - min_v);
+
+    SetBkMode(dc, TRANSPARENT);
+    int tx = r.left;
+    if (icon_glyph && icon_glyph[0]) {
+        RECT ir = {r.left, r.top, r.left + 26, r.bottom};
+        SetTextColor(dc, p.text);
+        HGDIOBJ of = SelectObject(dc, get_fluent_font(14, FW_SEMIBOLD));
+        DrawTextW(dc, icon_glyph, -1, &ir, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(dc, of);
+        tx = r.left + 30;
+    }
+
+    int val_w = (val_text && val_text[0]) ? 40 : 0;
+    if (label && label[0]) {
+        RECT lr = {tx, r.top, tx + 74, r.bottom};
+        SetTextColor(dc, p.text);
+        HGDIOBJ of = SelectObject(dc, get_fluent_font(12, FW_NORMAL));
+        DrawTextW(dc, label, -1, &lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(dc, of);
+        tx += 76;
+    }
+
+    int track_l = tx + 8;
+    int track_r = r.right - val_w - 8;
+    int cy = (r.top + r.bottom) / 2;
+    if (track_r > track_l + 12) {
+        // Inactive rounded track (4px tall)
+        HBRUSH tb = CreateSolidBrush(p.track_bg);
+        HPEN tp = CreatePen(PS_SOLID, 1, p.track_bg);
+        HGDIOBJ ob = SelectObject(dc, tb);
+        HGDIOBJ op = SelectObject(dc, tp);
+        RoundRect(dc, track_l, cy - 2, track_r, cy + 3, 4, 4);
+        SelectObject(dc, ob);
+        SelectObject(dc, op);
+        DeleteObject(tb);
+        DeleteObject(tp);
+
+        // Active Cobalt Blue filled track
+        int thumb_x = track_l + static_cast<int>(frac * (track_r - track_l));
+        if (thumb_x > track_l + 2) {
+            HBRUSH ab = CreateSolidBrush(p.accent);
+            HPEN ap = CreatePen(PS_SOLID, 1, p.accent);
+            HGDIOBJ ob2 = SelectObject(dc, ab);
+            HGDIOBJ op2 = SelectObject(dc, ap);
+            RoundRect(dc, track_l, cy - 2, thumb_x, cy + 3, 4, 4);
+            SelectObject(dc, ob2);
+            SelectObject(dc, op2);
+            DeleteObject(ab);
+            DeleteObject(ap);
+        }
+
+        // WinUI 3 Circular Thumb (outer white ring + Cobalt Blue center dot)
+        HBRUSH wb = CreateSolidBrush(p.card);
+        HPEN wp = CreatePen(PS_SOLID, 1, p.border_strong);
+        HGDIOBJ ob3 = SelectObject(dc, wb);
+        HGDIOBJ op3 = SelectObject(dc, wp);
+        Ellipse(dc, thumb_x - 9, cy - 9, thumb_x + 10, cy + 10);
+        SelectObject(dc, ob3);
+        SelectObject(dc, op3);
+        DeleteObject(wb);
+        DeleteObject(wp);
+
+        HBRUSH db = CreateSolidBrush(p.accent);
+        HPEN dp = CreatePen(PS_SOLID, 1, p.accent);
+        HGDIOBJ ob4 = SelectObject(dc, db);
+        HGDIOBJ op4 = SelectObject(dc, dp);
+        Ellipse(dc, thumb_x - 5, cy - 5, thumb_x + 6, cy + 6);
+        SelectObject(dc, ob4);
+        SelectObject(dc, op4);
+        DeleteObject(db);
+        DeleteObject(dp);
+    }
+
+    if (val_text && val_text[0]) {
+        RECT vr = {r.right - val_w, r.top, r.right, r.bottom};
+        SetTextColor(dc, p.text_muted);
+        HGDIOBJ of = SelectObject(dc, get_fluent_font(12, FW_SEMIBOLD));
+        DrawTextW(dc, val_text, -1, &vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(dc, of);
+    }
+}
+
+void draw_fluent_toggle_switch(HDC dc, RECT r, bool on, bool dark, const wchar_t* label) {
+    FluentPalette p = get_fluent_palette(dark);
+    int cy = (r.top + r.bottom) / 2;
+    int px = r.left;
+    int pw = 40, ph = 20;
+
+    HBRUSH pill_br = CreateSolidBrush(on ? p.accent : p.card);
+    HPEN pill_pen = CreatePen(PS_SOLID, 1, on ? p.accent : p.text_muted);
+    HGDIOBJ ob = SelectObject(dc, pill_br);
+    HGDIOBJ op = SelectObject(dc, pill_pen);
+    RoundRect(dc, px, cy - ph / 2, px + pw, cy + ph / 2, ph, ph);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(pill_br);
+    DeleteObject(pill_pen);
+
+    int kx = on ? (px + pw - 16) : (px + 4);
+    HBRUSH kb = CreateSolidBrush(on ? p.accent_text : p.text_muted);
+    HPEN kp = CreatePen(PS_SOLID, 1, on ? p.accent_text : p.text_muted);
+    HGDIOBJ ob2 = SelectObject(dc, kb);
+    HGDIOBJ op2 = SelectObject(dc, kp);
+    Ellipse(dc, kx, cy - 6, kx + 12, cy + 6);
+    SelectObject(dc, ob2);
+    SelectObject(dc, op2);
+    DeleteObject(kb);
+    DeleteObject(kp);
+
+    if (label && label[0]) {
+        RECT lr = {px + pw + 10, r.top, r.right, r.bottom};
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, p.text);
+        HGDIOBJ of = SelectObject(dc, get_fluent_font(12, FW_NORMAL));
+        DrawTextW(dc, label, -1, &lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(dc, of);
+    }
 }
 
 void style_modern_listview(HWND lv, bool classic_mode) {
@@ -800,7 +1173,6 @@ void draw_pro_button(const DRAWITEMSTRUCT* dis, COLORREF fill, COLORREF border,
     bool focused = (dis->itemState & ODS_FOCUS) != 0;
     bool disabled = (dis->itemState & ODS_DISABLED) != 0;
 
-    // Darken slightly when pressed
     auto darken = [](COLORREF c, int delta) -> COLORREF {
         int rr = std::max(0, static_cast<int>(GetRValue(c)) - delta);
         int gg = std::max(0, static_cast<int>(GetGValue(c)) - delta);
@@ -808,8 +1180,8 @@ void draw_pro_button(const DRAWITEMSTRUCT* dis, COLORREF fill, COLORREF border,
         return RGB(rr, gg, bb);
     };
 
-    COLORREF use_fill = disabled ? RGB(230, 234, 240) : (pressed ? darken(fill, 16) : fill);
-    COLORREF use_bdr  = focused ? kColGold : (disabled ? RGB(200, 206, 216) : border);
+    COLORREF use_fill = disabled ? RGB(232, 236, 242) : (pressed ? darken(fill, 14) : fill);
+    COLORREF use_bdr  = focused ? kColGold : (disabled ? RGB(205, 211, 220) : border);
     COLORREF use_txt  = disabled ? RGB(145, 154, 168) : text_col;
 
     RECT cr = r;
@@ -825,31 +1197,38 @@ void draw_pro_button(const DRAWITEMSTRUCT* dis, COLORREF fill, COLORREF border,
     DeleteObject(br);
     DeleteObject(pen);
 
+    // Subtle WinUI 3 bottom elevation hairline on light cards
+    if (!disabled && !pressed && GetRValue(fill) > 220 && GetGValue(fill) > 220) {
+        HPEN bp = CreatePen(PS_SOLID, 1, RGB(196, 205, 218));
+        HGDIOBJ op2 = SelectObject(dc, bp);
+        MoveToEx(dc, cr.left + 6, cr.bottom - 1, nullptr);
+        LineTo(dc, cr.right - 6, cr.bottom - 1);
+        SelectObject(dc, op2);
+        DeleteObject(bp);
+    }
+
     if (left_accent != CLR_INVALID && !disabled) {
-        RECT bar = {cr.left + 1, cr.top + 6, cr.left + 5, cr.bottom - 6};
+        // Sleek rounded WinUI 3 left accent pill indicator
         HBRUSH abr = CreateSolidBrush(left_accent);
-        FillRect(dc, &bar, abr);
+        HPEN apen = CreatePen(PS_SOLID, 1, left_accent);
+        HGDIOBJ ob2 = SelectObject(dc, abr);
+        HGDIOBJ op2 = SelectObject(dc, apen);
+        RoundRect(dc, cr.left + 4, cr.top + 10, cr.left + 8, cr.bottom - 10, 4, 4);
+        SelectObject(dc, ob2);
+        SelectObject(dc, op2);
         DeleteObject(abr);
+        DeleteObject(apen);
     }
 
     wchar_t text[256] = {};
     GetWindowTextW(dis->hwndItem, text, 255);
-    // Unescape Win32 && mnemonics into literal & for clean DrawText with DT_NOPREFIX
-    std::wstring clean;
-    for (size_t i = 0; text[i]; ++i) {
-        if (text[i] == L'&' && text[i + 1] == L'&') {
-            clean.push_back(L'&');
-            ++i;
-        } else {
-            clean.push_back(text[i]);
-        }
-    }
+    std::wstring clean = unescape_win32_amp(text);
 
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, use_txt);
     HGDIOBJ old_f = SelectObject(dc, font ? font : get_ui_font());
     RECT tr = cr;
-    if (left_accent != CLR_INVALID) tr.left += 10;
+    if (left_accent != CLR_INVALID) tr.left += 12;
     tr.right -= 6;
     DrawTextW(dc, clean.c_str(), -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     SelectObject(dc, old_f);
@@ -896,7 +1275,6 @@ BOOL CALLBACK enum_shift_and_style(HWND child, LPARAM lp) {
     wchar_t cls[64] = {};
     GetClassNameW(child, cls, 63);
 
-    // Keep standard StatusBar anchored at bottom
     if (_wcsicmp(cls, STATUSCLASSNAMEW) == 0) {
         SendMessageW(child, WM_SIZE, 0, 0);
         return TRUE;
@@ -927,23 +1305,21 @@ LRESULT CALLBACK pro_chrome_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             RECT cr = {};
             GetClientRect(hwnd, &cr);
 
-            // Header navy band
+            // Modern Fluent Header Surface (clean deep slate-navy with Cobalt Blue bottom accent line)
             RECT hdr = {0, 0, cr.right, d->header_h - 2};
             HBRUSH nbr = CreateSolidBrush(kColNavy);
             FillRect(dc, &hdr, nbr);
             DeleteObject(nbr);
 
-            // Signature gold accent hairline
-            RECT gold = {0, d->header_h - 2, cr.right, d->header_h};
+            RECT accent = {0, d->header_h - 2, cr.right, d->header_h};
             HBRUSH gbr = CreateSolidBrush(kColGold);
-            FillRect(dc, &gold, gbr);
+            FillRect(dc, &accent, gbr);
             DeleteObject(gbr);
 
-            // Cool alabaster body surface
+            // Fluent Mica-light body surface
             RECT body = {0, d->header_h, cr.right, cr.bottom};
             FillRect(dc, &body, get_canvas_brush());
 
-            // Subtle header icon + title + subtitle directly on background
             int icon_sz = d->compact ? 22 : 34;
             int icon_x = d->compact ? 10 : 14;
             int icon_y = (d->header_h - 2 - icon_sz) / 2;
@@ -967,7 +1343,7 @@ LRESULT CALLBACK pro_chrome_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
                 if (!d->subtitle.empty()) {
                     RECT sr = {text_x, 33, cr.right - 14, 52};
-                    SetTextColor(dc, RGB(192, 216, 246));
+                    SetTextColor(dc, RGB(194, 218, 248));
                     SelectObject(dc, get_header_sub_font());
                     DrawTextW(dc, d->subtitle.c_str(), -1, &sr, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
                 }
@@ -1024,8 +1400,8 @@ void install_pro_chrome(HWND hwnd, HINSTANCE hInst,
     apply_app_icon(hInst, hwnd);
 
     int hdr_h = compact_flyout ? kCompactHeaderH : kProHeaderH;
-    // Detect classic mode from config cleanly
     bool classic_mode = false;
+    bool dark_mode = false;
     {
         std::wstring ini = get_exe_dir() + L"\\win32bridge.ini";
         if (GetFileAttributesW(ini.c_str()) == INVALID_FILE_ATTRIBUTES) {
@@ -1039,9 +1415,14 @@ void install_pro_chrome(HWND hwnd, HINSTANCE hInst,
             if (ReadFile(hf, buf, sizeof(buf) - 1, &rd, nullptr) && rd > 0) {
                 std::string s(buf, rd);
                 if (s.find("theme_mode=classic") != std::string::npos) classic_mode = true;
+                else if (s.find("theme_mode=dark") != std::string::npos) dark_mode = true;
             }
             CloseHandle(hf);
         }
+    }
+
+    if (!classic_mode) {
+        apply_winui3_window_frame(hwnd, dark_mode, false);
     }
 
     ShiftCtx ctx;
@@ -1050,7 +1431,6 @@ void install_pro_chrome(HWND hwnd, HINSTANCE hInst,
     ctx.classic_mode = classic_mode;
     EnumChildWindows(hwnd, enum_shift_and_style, reinterpret_cast<LPARAM>(&ctx));
 
-    // Grow window height cleanly to accommodate header banner
     RECT wr = {};
     GetWindowRect(hwnd, &wr);
     int w = wr.right - wr.left;

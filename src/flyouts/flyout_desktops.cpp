@@ -39,8 +39,13 @@ enum DeskCtrl {
     ID_DK_PREV = 7507,
     ID_DK_NEXT = 7508,
     ID_DK_NEW = 7509,
-    ID_DK_STATUS = 7510,
+    ID_DK_CLOSE = 7511,
 };
+
+constexpr int kDkW = 648;
+constexpr int kDkH = 466;
+constexpr RECT kDkSearchRect = {14, 90, kDkW - 14, 122};
+constexpr RECT kDkStatusRect = {376, 404, kDkW - 16, 434};
 
 struct WinEntry {
     HWND hwnd = nullptr;
@@ -53,14 +58,19 @@ struct DeskState {
     HINSTANCE hInst = nullptr;
     HWND self_hwnd = nullptr;
     HWND edit_filter = nullptr;
-    HWND lv = nullptr;
-    HWND lbl_status = nullptr;
+    HWND list = nullptr;
+    bool dark = false;
+    HBRUSH bg_brush = nullptr;
+    HBRUSH input_brush = nullptr;
+    std::wstring status_text;
     W32B_IVirtualDesktopManager* vdm = nullptr;
     std::vector<WinEntry> all_wins;
     std::vector<size_t> filtered;
 
     ~DeskState() {
         if (vdm) vdm->Release();
+        if (bg_brush) DeleteObject(bg_brush);
+        if (input_brush) DeleteObject(input_brush);
     }
 };
 
@@ -119,7 +129,7 @@ BOOL CALLBACK enum_top_windows(HWND h, LPARAM lp) {
 }
 
 void rebuild_filtered_list(DeskState* st) {
-    ListView_DeleteAllItems(st->lv);
+    SendMessageW(st->list, LB_RESETCONTENT, 0, 0);
     st->filtered.clear();
 
     wchar_t qbuf[128] = {};
@@ -133,15 +143,18 @@ void rebuild_filtered_list(DeskState* st) {
             if (hay.find(needle) == std::string::npos) continue;
         }
         st->filtered.push_back(i);
-        lv_add_row(st->lv, {w.title, w.exe_name, w.desktop_state}, static_cast<LPARAM>(i));
+        SendMessageW(st->list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(w.title.c_str()));
     }
 
-    if (ListView_GetItemCount(st->lv) > 0) {
-        ListView_SetItemState(st->lv, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+    if (st->filtered.empty()) {
+        SendMessageW(st->list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L""));
+    } else {
+        SendMessageW(st->list, LB_SETCURSEL, 0, 0);
     }
-    std::wstring msg = std::to_wstring(st->filtered.size()) + L" open window(s) listed." +
-                       (st->vdm ? L" (Virtual Desktop API active)" : L"");
-    SetWindowTextW(st->lbl_status, msg.c_str());
+
+    st->status_text = std::to_wstring(st->filtered.size()) + L" window(s)" +
+                      (st->vdm ? L"  \u2022  Virtual Desktop API active" : L"  \u2022  Enter to switch");
+    if (st->self_hwnd) InvalidateRect(st->self_hwnd, &kDkStatusRect, FALSE);
 }
 
 void reload_windows(DeskState* st) {
@@ -162,7 +175,7 @@ void send_win_ctrl_key(WORD vk) {
 }
 
 HWND selected_target_hwnd(DeskState* st) {
-    int sel = ListView_GetNextItem(st->lv, -1, LVNI_SELECTED);
+    int sel = static_cast<int>(SendMessageW(st->list, LB_GETCURSEL, 0, 0));
     if (sel < 0 || static_cast<size_t>(sel) >= st->filtered.size()) return nullptr;
     return st->all_wins[st->filtered[static_cast<size_t>(sel)]].hwnd;
 }
@@ -175,6 +188,18 @@ void switch_to_selected(DeskState* st, HWND self_hwnd) {
     DestroyWindow(self_hwnd);
 }
 
+void draw_dk_search_glass(HDC dc, int cx, int cy, COLORREF col) {
+    HPEN pen = CreatePen(PS_SOLID, 2, col);
+    HGDIOBJ op = SelectObject(dc, pen);
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    Ellipse(dc, cx - 5, cy - 5, cx + 4, cy + 4);
+    MoveToEx(dc, cx + 2, cy + 2, nullptr);
+    LineTo(dc, cx + 7, cy + 7);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(pen);
+}
+
 LRESULT CALLBACK desk_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto* st = reinterpret_cast<DeskState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
@@ -184,39 +209,48 @@ LRESULT CALLBACK desk_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->self_hwnd = hwnd;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
+            UserConfig cfg = load_config_file(get_config_path_utf8());
+            st->dark = is_dark_theme_active(cfg.theme_mode);
+            FluentPalette pal = get_fluent_palette(st->dark);
+            st->bg_brush = CreateSolidBrush(pal.bg);
+            st->input_brush = CreateSolidBrush(pal.input_bg);
+
             CoCreateInstance(kClsidVirtualDesktopManager, nullptr, CLSCTX_INPROC_SERVER,
                              kIidVirtualDesktopManager, reinterpret_cast<void**>(&st->vdm));
 
-            CreateWindowExW(0, L"STATIC", L"Filter Open Windows:", WS_CHILD | WS_VISIBLE,
-                14, 14, 130, 20, hwnd, nullptr, st->hInst, nullptr);
-            st->edit_filter = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-                WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 148, 11, 370, 24,
-                hwnd, reinterpret_cast<HMENU>(ID_DK_FILTER), st->hInst, nullptr);
-            HWND b_ref = CreateWindowExW(0, L"BUTTON", L"Refresh", WS_CHILD | WS_VISIBLE,
-                526, 10, 86, 26, hwnd, reinterpret_cast<HMENU>(ID_DK_REFRESH), st->hInst, nullptr);
+            HWND b_close = CreateWindowExW(0, L"BUTTON", L"\u00D7",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                kDkW - 44, 11, 30, 28, hwnd, reinterpret_cast<HMENU>(ID_DK_CLOSE), st->hInst, nullptr);
 
-            st->lv = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
-                WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-                14, 44, 598, 250, hwnd, reinterpret_cast<HMENU>(ID_DK_LIST), st->hInst, nullptr);
-            ListView_SetExtendedListViewStyle(st->lv, LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES);
-            lv_add_column(st->lv, 0, L"Window Title", 318);
-            lv_add_column(st->lv, 1, L"Process", 140);
-            lv_add_column(st->lv, 2, L"Desktop / State", 120);
+            // Virtual Desktop toolbar pills
+            HWND b_prev = CreateWindowExW(0, L"BUTTON", L"\u2039  Prev Desktop",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 14, 48, 134, 32, hwnd, reinterpret_cast<HMENU>(ID_DK_PREV), st->hInst, nullptr);
+            HWND b_next = CreateWindowExW(0, L"BUTTON", L"Next Desktop  \u203A",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 156, 48, 134, 32, hwnd, reinterpret_cast<HMENU>(ID_DK_NEXT), st->hInst, nullptr);
+            HWND b_new = CreateWindowExW(0, L"BUTTON", L"+ New Desktop",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 298, 48, 132, 32, hwnd, reinterpret_cast<HMENU>(ID_DK_NEW), st->hInst, nullptr);
+            HWND b_ref = CreateWindowExW(0, L"BUTTON", L"Refresh",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, kDkW - 96, 48, 82, 32, hwnd, reinterpret_cast<HMENU>(ID_DK_REFRESH), st->hInst, nullptr);
 
-            HWND b_sw  = CreateWindowExW(0, L"BUTTON", L"Switch To",    WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON, 14, 302, 100, 28, hwnd, reinterpret_cast<HMENU>(ID_DK_SWITCH), st->hInst, nullptr);
-            HWND b_min = CreateWindowExW(0, L"BUTTON", L"Minimize",     WS_CHILD | WS_VISIBLE, 120, 302, 90, 28, hwnd, reinterpret_cast<HMENU>(ID_DK_MINIMIZE), st->hInst, nullptr);
-            HWND b_cls = CreateWindowExW(0, L"BUTTON", L"Close Window", WS_CHILD | WS_VISIBLE, 216, 302, 104, 28, hwnd, reinterpret_cast<HMENU>(ID_DK_CLOSEWIN), st->hInst, nullptr);
+            st->edit_filter = CreateWindowExW(0, L"EDIT", L"",
+                WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
+                40, 98, kDkW - 64, 18, hwnd, reinterpret_cast<HMENU>(ID_DK_FILTER), st->hInst, nullptr);
+            SendMessageW(st->edit_filter, WM_SETFONT, reinterpret_cast<WPARAM>(get_fluent_font(13, FW_NORMAL)), TRUE);
+            SendMessageW(st->edit_filter, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Filter open windows by title or process name..."));
 
-            // Virtual Desktop switcher row
-            CreateWindowExW(0, L"STATIC", L"Virtual Desktops:", WS_CHILD | WS_VISIBLE, 14, 342, 108, 20, hwnd, nullptr, st->hInst, nullptr);
-            HWND b_prev = CreateWindowExW(0, L"BUTTON", L"<< Prev Desktop", WS_CHILD | WS_VISIBLE, 124, 338, 128, 28, hwnd, reinterpret_cast<HMENU>(ID_DK_PREV), st->hInst, nullptr);
-            HWND b_next = CreateWindowExW(0, L"BUTTON", L"Next Desktop >>", WS_CHILD | WS_VISIBLE, 258, 338, 128, 28, hwnd, reinterpret_cast<HMENU>(ID_DK_NEXT), st->hInst, nullptr);
-            HWND b_new  = CreateWindowExW(0, L"BUTTON", L"+ New Desktop",   WS_CHILD | WS_VISIBLE, 392, 338, 118, 28, hwnd, reinterpret_cast<HMENU>(ID_DK_NEW), st->hInst, nullptr);
+            st->list = CreateWindowExW(0, L"LISTBOX", L"",
+                WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT,
+                14, 130, kDkW - 28, 256, hwnd, reinterpret_cast<HMENU>(ID_DK_LIST), st->hInst, nullptr);
 
-            st->lbl_status = CreateWindowExW(0, L"STATIC", L"Ready.",
-                WS_CHILD | WS_VISIBLE, 14, 374, 598, 20, hwnd, reinterpret_cast<HMENU>(ID_DK_STATUS), st->hInst, nullptr);
+            HWND b_sw  = CreateWindowExW(0, L"BUTTON", L"Switch To",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 14, 404, 114, 32, hwnd, reinterpret_cast<HMENU>(ID_DK_SWITCH), st->hInst, nullptr);
+            HWND b_min = CreateWindowExW(0, L"BUTTON", L"Minimize",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 136, 404, 100, 32, hwnd, reinterpret_cast<HMENU>(ID_DK_MINIMIZE), st->hInst, nullptr);
+            HWND b_cls = CreateWindowExW(0, L"BUTTON", L"Close Window",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 244, 404, 120, 32, hwnd, reinterpret_cast<HMENU>(ID_DK_CLOSEWIN), st->hInst, nullptr);
 
             HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, b_close, L"Close Task View & Window Switcher (Esc).");
             add_tooltip(tip, hwnd, st->edit_filter, L"Type part of a window title or program name to jump straight to it.");
             add_tooltip(tip, hwnd, b_sw,   L"Bring the selected window to the front (restoring it if minimized).");
             add_tooltip(tip, hwnd, b_min,  L"Minimize the selected window to the taskbar.");
@@ -226,19 +260,188 @@ LRESULT CALLBACK desk_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             add_tooltip(tip, hwnd, b_next, L"Switch to the next Windows Virtual Desktop (Win+Ctrl+Right).");
             add_tooltip(tip, hwnd, b_new,  L"Create a fresh Virtual Desktop (Win+Ctrl+D).");
 
-            apply_font_to_children(hwnd, get_ui_font());
-            UserConfig cfg = load_config_file(get_config_path_utf8());
-            apply_window_theme(hwnd, cfg.theme_mode);
             reload_windows(st);
             SetFocus(st->edit_filter);
             return 0;
         }
 
-        case WM_NOTIFY: {
-            auto* nm = reinterpret_cast<NMHDR*>(lp);
-            if (nm->idFrom == ID_DK_LIST && nm->code == NM_DBLCLK) {
-                switch_to_selected(st, hwnd);
+        case WM_MEASUREITEM: {
+            auto* mis = reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+            if (mis->CtlID == ID_DK_LIST) {
+                mis->itemHeight = 48;
+                return TRUE;
             }
+            break;
+        }
+
+        case WM_DRAWITEM: {
+            auto* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+            if (!st || !dis) break;
+            FluentPalette pal = get_fluent_palette(st->dark);
+
+            if (dis->CtlID == ID_DK_LIST) {
+                HDC dc = dis->hDC;
+                RECT r = dis->rcItem;
+                HBRUSH bg = CreateSolidBrush(pal.bg);
+                FillRect(dc, &r, bg);
+                DeleteObject(bg);
+
+                if (dis->itemID == static_cast<UINT>(-1)) return TRUE;
+                RECT card = {r.left + 1, r.top + 3, r.right - 2, r.bottom - 3};
+
+                if (st->filtered.empty()) {
+                    draw_fluent_card(dc, card, pal, 10, false);
+                    SetBkMode(dc, TRANSPARENT);
+                    SetTextColor(dc, pal.text_muted);
+                    HGDIOBJ of = SelectObject(dc, get_fluent_font(12, FW_NORMAL));
+                    RECT tr = {card.left + 14, card.top, card.right - 14, card.bottom};
+                    DrawTextW(dc, L"No open desktop windows match this filter.", -1, &tr,
+                              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                    SelectObject(dc, of);
+                    return TRUE;
+                }
+
+                if (dis->itemID >= st->filtered.size()) return TRUE;
+                const auto& we = st->all_wins[st->filtered[dis->itemID]];
+                bool selected = (dis->itemState & ODS_SELECTED) != 0;
+
+                HBRUSH cbr = CreateSolidBrush(selected ? pal.card_hover : pal.card);
+                HPEN cpen = CreatePen(PS_SOLID, 1, selected ? pal.accent : pal.border);
+                HGDIOBJ ob = SelectObject(dc, cbr);
+                HGDIOBJ op = SelectObject(dc, cpen);
+                RoundRect(dc, card.left, card.top, card.right, card.bottom, 10, 10);
+                SelectObject(dc, ob);
+                SelectObject(dc, op);
+                DeleteObject(cbr);
+                DeleteObject(cpen);
+
+                if (selected) {
+                    HBRUSH pbr = CreateSolidBrush(pal.accent);
+                    HPEN ppen = CreatePen(PS_SOLID, 1, pal.accent);
+                    HGDIOBJ ob2 = SelectObject(dc, pbr);
+                    HGDIOBJ op2 = SelectObject(dc, ppen);
+                    RoundRect(dc, card.left + 4, card.top + 9, card.left + 8, card.bottom - 9, 4, 4);
+                    SelectObject(dc, ob2);
+                    SelectObject(dc, op2);
+                    DeleteObject(pbr);
+                    DeleteObject(ppen);
+                }
+
+                SetBkMode(dc, TRANSPARENT);
+                // Right-aligned desktop state pill + process pill
+                RECT st_pill = {card.right - 122, card.top + 10, card.right - 10, card.bottom - 10};
+                HBRUSH sb = CreateSolidBrush(pal.card_hover);
+                HPEN sp = CreatePen(PS_SOLID, 1, pal.border);
+                HGDIOBJ ob3 = SelectObject(dc, sb);
+                HGDIOBJ op3 = SelectObject(dc, sp);
+                RoundRect(dc, st_pill.left, st_pill.top, st_pill.right, st_pill.bottom, 6, 6);
+                SelectObject(dc, ob3);
+                SelectObject(dc, op3);
+                DeleteObject(sb);
+                DeleteObject(sp);
+
+                HGDIOBJ of = SelectObject(dc, get_fluent_font(10, FW_SEMIBOLD));
+                SetTextColor(dc, pal.text_muted);
+                DrawTextW(dc, we.desktop_state.c_str(), -1, &st_pill, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+                RECT proc_r = {card.right - 252, card.top + 6, card.right - 130, card.bottom - 6};
+                SelectObject(dc, get_fluent_font(11, FW_NORMAL));
+                SetTextColor(dc, pal.accent);
+                DrawTextW(dc, we.exe_name.c_str(), -1, &proc_r, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                RECT title_r = {card.left + 16, card.top + 6, card.right - 260, card.bottom - 6};
+                SelectObject(dc, get_fluent_font(13, FW_SEMIBOLD));
+                SetTextColor(dc, pal.text);
+                DrawTextW(dc, we.title.c_str(), -1, &title_r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+                SelectObject(dc, of);
+                return TRUE;
+            }
+
+            if (dis->CtlID == ID_DK_SWITCH || dis->CtlID == ID_DK_NEW) {
+                draw_fluent_button(dis, FluentBtnStyle::Accent, st->dark);
+                return TRUE;
+            }
+            if (dis->CtlID == ID_DK_CLOSE || dis->CtlID == ID_DK_REFRESH) {
+                draw_fluent_button(dis, FluentBtnStyle::Subtle, st->dark);
+                return TRUE;
+            }
+            draw_fluent_button(dis, FluentBtnStyle::Standard, st->dark);
+            return TRUE;
+        }
+
+        case WM_CTLCOLORLISTBOX: {
+            if (st && st->bg_brush) {
+                HDC dc = reinterpret_cast<HDC>(wp);
+                FluentPalette pal = get_fluent_palette(st->dark);
+                SetBkColor(dc, pal.bg);
+                return reinterpret_cast<LRESULT>(st->bg_brush);
+            }
+            break;
+        }
+
+        case WM_CTLCOLOREDIT: {
+            if (st && st->input_brush) {
+                HDC dc = reinterpret_cast<HDC>(wp);
+                FluentPalette pal = get_fluent_palette(st->dark);
+                SetTextColor(dc, pal.text);
+                SetBkColor(dc, pal.input_bg);
+                return reinterpret_cast<LRESULT>(st->input_brush);
+            }
+            break;
+        }
+
+        case WM_ERASEBKGND:
+            return 1;
+
+        case WM_PAINT: {
+            PAINTSTRUCT ps = {};
+            HDC dc = BeginPaint(hwnd, &ps);
+            FluentPalette pal = get_fluent_palette(st ? st->dark : false);
+            draw_fluent_flyout_bg(dc, hwnd, pal);
+
+            // Header Cobalt Blue accent pill + Title
+            HBRUSH abr = CreateSolidBrush(pal.accent);
+            HPEN ap = CreatePen(PS_SOLID, 1, pal.accent);
+            HGDIOBJ ob = SelectObject(dc, abr);
+            HGDIOBJ op = SelectObject(dc, ap);
+            RoundRect(dc, 16, 17, 21, 33, 4, 4);
+            SelectObject(dc, ob);
+            SelectObject(dc, op);
+            DeleteObject(abr);
+            DeleteObject(ap);
+
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, pal.text);
+            HGDIOBJ of = SelectObject(dc, get_fluent_font(16, FW_SEMIBOLD));
+            RECT htr = {28, 12, kDkW - 60, 38};
+            DrawTextW(dc, L"Virtual Desktops & Window Switcher", -1, &htr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+            // Search box card with Cobalt Blue focus stroke
+            draw_fluent_card(dc, kDkSearchRect, pal, 8, false);
+            HPEN bpen = CreatePen(PS_SOLID, 2, pal.accent);
+            HGDIOBJ obp = SelectObject(dc, bpen);
+            MoveToEx(dc, kDkSearchRect.left + 6, kDkSearchRect.bottom - 1, nullptr);
+            LineTo(dc, kDkSearchRect.right - 6, kDkSearchRect.bottom - 1);
+            SelectObject(dc, obp);
+            DeleteObject(bpen);
+            draw_dk_search_glass(dc, kDkSearchRect.left + 14, (kDkSearchRect.top + kDkSearchRect.bottom) / 2, pal.text_muted);
+
+            // Footer divider
+            HPEN dpen = CreatePen(PS_SOLID, 1, pal.border);
+            HGDIOBJ odp = SelectObject(dc, dpen);
+            MoveToEx(dc, 14, 395, nullptr);
+            LineTo(dc, kDkW - 14, 395);
+            SelectObject(dc, odp);
+            DeleteObject(dpen);
+
+            // Status caption
+            SetTextColor(dc, pal.text_muted);
+            SelectObject(dc, get_fluent_font(11, FW_NORMAL));
+            DrawTextW(dc, st->status_text.c_str(), -1, const_cast<RECT*>(&kDkStatusRect),
+                      DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+            SelectObject(dc, of);
+
+            EndPaint(hwnd, &ps);
             return 0;
         }
 
@@ -253,7 +456,12 @@ LRESULT CALLBACK desk_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 rebuild_filtered_list(st);
                 return 0;
             }
+            if (id == ID_DK_LIST && HIWORD(wp) == LBN_DBLCLK) {
+                switch_to_selected(st, hwnd);
+                return 0;
+            }
             switch (id) {
+                case ID_DK_CLOSE:   DestroyWindow(hwnd); break;
                 case ID_DK_REFRESH: reload_windows(st); break;
                 case ID_DK_SWITCH:  switch_to_selected(st, hwnd); break;
                 case ID_DK_MINIMIZE: {
@@ -290,21 +498,19 @@ int run_flyout_desktops(HINSTANCE hInst, const std::wstring&) {
     wc.hIcon = get_app_icon(hInst, false);
     wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    wc.hbrBackground = nullptr;
     wc.lpszClassName = L"W32B_DesktopsFlyout";
     RegisterClassExW(&wc);
 
     DeskState st;
     st.hInst = hInst;
     HWND hwnd = CreateWindowExW(WS_EX_TOPMOST,
-        wc.lpszClassName, L"Win32Bridge — Virtual Desktops & Window Switcher (Ctrl+Alt+T)",
-        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
-        CW_USEDEFAULT, CW_USEDEFAULT, 642, 438, nullptr, nullptr, hInst, &st);
-    install_pro_chrome(hwnd, hInst,
-        L"Virtual Desktops & Window Switcher",
-        L"Filter open desktop windows, switch focus or navigate Windows Virtual Desktops",
-        false);
+        wc.lpszClassName, L"Win32Bridge — Virtual Desktops & Window Switcher",
+        WS_POPUP,
+        0, 0, kDkW, kDkH, nullptr, nullptr, hInst, &st);
+    apply_app_icon(hInst, hwnd);
     center_window(hwnd);
+    apply_winui3_window_frame(hwnd, st.dark, true);
     return run_window_loop(hwnd);
 }
 

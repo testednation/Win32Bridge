@@ -56,36 +56,77 @@ HICON get_app_icon(HINSTANCE hInst, bool small_icon = false);
 void apply_app_icon(HINSTANCE hInst, HWND hwnd);
 
 // ============================================================================
-// Shared Professional Win32 Design System (Zero External Dependencies)
+// Shared Modern WinUI 3 / Fluent Win32 Design System (Zero External Deps)
 // ============================================================================
 constexpr int kProHeaderH     = 58;
 constexpr int kCompactHeaderH = 38;
 
-constexpr COLORREF kColNavy        = RGB(19, 41, 75);
-constexpr COLORREF kColNavyHover   = RGB(32, 63, 110);
-constexpr COLORREF kColGold        = RGB(218, 168, 54);
-constexpr COLORREF kColCanvas      = RGB(244, 247, 251);
-constexpr COLORREF kColSurface     = RGB(255, 255, 255);
-constexpr COLORREF kColFooter      = RGB(234, 239, 246);
-constexpr COLORREF kColBorder      = RGB(206, 217, 232);
-constexpr COLORREF kColTextPrimary = RGB(22, 32, 48);
-constexpr COLORREF kColTextMuted   = RGB(86, 100, 120);
+constexpr COLORREF kColNavy        = RGB(22, 34, 56);
+constexpr COLORREF kColNavyHover   = RGB(36, 54, 86);
+constexpr COLORREF kColGold        = RGB(0, 120, 212);  // Fluent Windows 11 Cobalt Blue accent
+constexpr COLORREF kColCanvas      = RGB(243, 245, 249);// Fluent Mica Light canvas
+constexpr COLORREF kColSurface     = RGB(255, 255, 255);// Elevated card surface
+constexpr COLORREF kColFooter      = RGB(236, 240, 246);
+constexpr COLORREF kColBorder      = RGB(222, 228, 236);
+constexpr COLORREF kColTextPrimary = RGB(24, 28, 36);
+constexpr COLORREF kColTextMuted   = RGB(95, 106, 122);
+
+struct FluentPalette {
+    bool dark = false;
+    COLORREF bg;            // Flyout / window Mica canvas
+    COLORREF card;          // Elevated card surface
+    COLORREF card_hover;    // Hovered card / subtle pill fill
+    COLORREF card_pressed;  // Pressed fill
+    COLORREF border;        // Subtle 1px hairline border
+    COLORREF border_strong; // Bottom elevation stroke / outer flyout border
+    COLORREF accent;        // WinUI 3 Cobalt Blue (#0067C0 light / #60CDFF dark)
+    COLORREF accent_hover;
+    COLORREF accent_text;   // Text on accent fill
+    COLORREF text;          // Primary text
+    COLORREF text_muted;    // Secondary caption text
+    COLORREF track_bg;      // Slider / switch inactive track
+    COLORREF input_bg;      // Search box / edit surface
+};
+
+FluentPalette get_fluent_palette(bool dark);
+
+enum class FluentBtnStyle {
+    Standard,   // Elevated rounded white/dark card button with 1px hairline
+    Accent,     // Solid WinUI 3 Cobalt Blue primary action button
+    Subtle,     // Borderless transparent pill (illuminates on press/focus)
+    ToggleTile, // Windows 11 Quick Settings rounded tile (glyph + label, active/inactive)
+    ListCard,   // Wide rounded card with bold title + muted subtitle
+};
 
 HBRUSH get_canvas_brush();
 HBRUSH get_surface_brush();
 HFONT get_header_title_font();
 HFONT get_header_sub_font();
 HFONT get_section_font();
+HFONT get_fluent_font(int px_height, int weight = FW_NORMAL);
+
+// Apply Win11 DWM rounded corners (DWMWCP_ROUND) + dark titlebar + optional popup round region (XP-safe)
+void apply_winui3_window_frame(HWND hwnd, bool dark, bool borderless_popup = false);
+
+// Pure-GDI WinUI 3 Fluent building blocks
+void draw_fluent_card(HDC dc, RECT r, const FluentPalette& p, int radius = 10, bool filled_accent = false);
+void draw_fluent_flyout_bg(HDC dc, HWND hwnd, const FluentPalette& p);
+void draw_fluent_button(const DRAWITEMSTRUCT* dis, FluentBtnStyle style, bool dark,
+                        bool active_state = false, const wchar_t* glyph = nullptr,
+                        const wchar_t* sublabel = nullptr);
+void draw_fluent_slider(HDC dc, RECT r, int value, int min_v, int max_v, bool dark,
+                        const wchar_t* icon_glyph, const wchar_t* label, const wchar_t* val_text);
+void draw_fluent_toggle_switch(HDC dc, RECT r, bool on, bool dark, const wchar_t* label);
 
 // Apply modern Explorer visual style + double-buffering to any ListView (XP-safe)
 void style_modern_listview(HWND lv, bool classic_mode = false);
 
-// Draw a crisp rounded professional button (for header pills, primary actions, and flat-modern tiles)
+// Draw a crisp rounded WinUI 3 / Fluent button (for header pills, primary actions, and flat-modern tiles)
 void draw_pro_button(const DRAWITEMSTRUCT* dis, COLORREF fill, COLORREF border,
                      COLORREF text_col, int radius = 8, HFONT font = nullptr,
                      COLORREF left_accent = CLR_INVALID);
 
-// Install unified Navy+Gold header banner, icon, cool-alabaster canvas, and Explorer ListView styling
+// Install unified Fluent header banner, icon, Mica canvas, Win11 rounded corners, and Explorer ListView styling
 // onto any Win32Bridge applet, flyout, or inbox app window (shifts direct child controls down cleanly).
 void install_pro_chrome(HWND hwnd, HINSTANCE hInst,
                         const wchar_t* title, const wchar_t* subtitle,

@@ -34,6 +34,8 @@ enum NetFlyoutCtrl {
     ID_NF_SCAN = 7006,
 };
 
+constexpr int kNfW = 372;
+constexpr int kNfH = 446;
 constexpr UINT_PTR kTimerFlyoutScan = 701;
 
 struct FlyoutNet {
@@ -53,11 +55,15 @@ struct NetFlyoutState {
     HWND hwnd = nullptr;
     HWND list = nullptr;
     HMODULE wlan_mod = nullptr;
+    HBRUSH bg_brush = nullptr;
+    bool dark = false;
     bool in_modal_dialog = false;
+    DWORD last_err = ERROR_SUCCESS;
     std::vector<FlyoutNet> nets;
 
     ~NetFlyoutState() {
         if (wlan_mod) FreeLibrary(wlan_mod);
+        if (bg_brush) DeleteObject(bg_brush);
     }
 };
 
@@ -197,6 +203,8 @@ void load_networks(NetFlyoutState* st, bool trigger_scan) {
         }
     }
 
+    st->last_err = last_err;
+
     std::sort(st->nets.begin(), st->nets.end(), [](const FlyoutNet& a, const FlyoutNet& b) {
         if (a.connected != b.connected) return a.connected > b.connected;
         if (a.saved_only != b.saved_only) return a.saved_only < b.saved_only;
@@ -205,25 +213,56 @@ void load_networks(NetFlyoutState* st, bool trigger_scan) {
     });
 
     for (const auto& fn : st->nets) {
-        std::wstring row = (fn.connected ? L"[*] " : L"    ") + fn.ssid +
-                           (fn.saved_only ? L"   (Saved Profile)"
-                                          : (L"   (" + std::to_wstring(fn.signal) + L"%" +
-                                             (fn.secured ? L", Secured)" : L", Open)")));
-        SendMessageW(st->list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(row.c_str()));
+        SendMessageW(st->list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(fn.ssid.c_str()));
     }
 
     if (st->nets.empty()) {
-        if (last_err == ERROR_ACCESS_DENIED) {
-            SendMessageW(st->list, LB_ADDSTRING, 0,
-                         reinterpret_cast<LPARAM>(L"Win11 Location blocked scan — click Full Settings -> Fix Location!"));
-        } else {
-            SendMessageW(st->list, LB_ADDSTRING, 0,
-                         reinterpret_cast<LPARAM>(L"No Wi-Fi networks found (click Scan or Full Settings)."));
-        }
+        const wchar_t* msg = (last_err == ERROR_ACCESS_DENIED)
+            ? L"Win11 Location blocked scan"
+            : L"No Wi-Fi networks detected";
+        SendMessageW(st->list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(msg));
+    } else {
+        SendMessageW(st->list, LB_SETCURSEL, 0, 0);
     }
 
     if (trigger_scan && st->hwnd && have_guid) {
         SetTimer(st->hwnd, kTimerFlyoutScan, 1800, nullptr);
+    }
+    if (st->hwnd) InvalidateRect(st->hwnd, nullptr, FALSE);
+}
+
+void draw_wifi_signal_bars(HDC dc, int x, int y_bottom, DWORD pct, bool active, bool secured, const FluentPalette& pal) {
+    int filled = 0;
+    if (pct >= 80) filled = 4;
+    else if (pct >= 55) filled = 3;
+    else if (pct >= 30) filled = 2;
+    else if (pct > 0) filled = 1;
+
+    HBRUSH on_br = CreateSolidBrush(active ? pal.accent : pal.text);
+    HBRUSH off_br = CreateSolidBrush(pal.track_bg);
+    for (int i = 0; i < 4; ++i) {
+        int bx = x + i * 5;
+        int bh = 5 + i * 4;
+        RECT r = {bx, y_bottom - bh, bx + 3, y_bottom};
+        FillRect(dc, &r, (i < filled) ? on_br : off_br);
+    }
+    DeleteObject(on_br);
+    DeleteObject(off_br);
+
+    // Small crisp padlock badge for secured networks
+    if (secured) {
+        HPEN lp = CreatePen(PS_SOLID, 1, pal.text_muted);
+        HBRUSH lb = CreateSolidBrush(pal.text_muted);
+        HGDIOBJ op = SelectObject(dc, lp);
+        HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        int lx = x + 21, ly = y_bottom - 5;
+        Arc(dc, lx + 1, ly - 4, lx + 6, ly + 1, lx + 6, ly - 2, lx + 1, ly - 2);
+        RECT body = {lx, ly - 1, lx + 7, ly + 4};
+        FillRect(dc, &body, lb);
+        SelectObject(dc, ob);
+        SelectObject(dc, op);
+        DeleteObject(lp);
+        DeleteObject(lb);
     }
 }
 
@@ -301,29 +340,204 @@ LRESULT CALLBACK nf_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->hwnd = hwnd;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
 
-            HWND title = CreateWindowExW(0, L"STATIC", L"Select a network or click Scan (Esc closes):",
-                WS_CHILD | WS_VISIBLE, 12, 10, 240, 20, hwnd, nullptr, st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Scan", WS_CHILD | WS_VISIBLE,
-                258, 6, 48, 22, hwnd, reinterpret_cast<HMENU>(ID_NF_SCAN), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"X", WS_CHILD | WS_VISIBLE,
-                310, 6, 24, 22, hwnd, reinterpret_cast<HMENU>(ID_NF_CLOSE), st->hInst, nullptr);
-
-            st->list = CreateWindowExW(WS_EX_CLIENTEDGE, L"LISTBOX", L"",
-                WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
-                12, 36, 322, 224, hwnd, reinterpret_cast<HMENU>(ID_NF_LIST), st->hInst, nullptr);
-
-            CreateWindowExW(0, L"BUTTON", L"Connect", WS_CHILD | WS_VISIBLE,
-                12, 270, 96, 28, hwnd, reinterpret_cast<HMENU>(ID_NF_CONNECT), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Disconnect", WS_CHILD | WS_VISIBLE,
-                114, 270, 96, 28, hwnd, reinterpret_cast<HMENU>(ID_NF_DISCONNECT), st->hInst, nullptr);
-            CreateWindowExW(0, L"BUTTON", L"Full Settings", WS_CHILD | WS_VISIBLE,
-                216, 270, 118, 28, hwnd, reinterpret_cast<HMENU>(ID_NF_SETTINGS), st->hInst, nullptr);
-
-            apply_font_to_children(hwnd, get_ui_font());
-            SendMessageW(title, WM_SETFONT, reinterpret_cast<WPARAM>(get_ui_bold_font()), TRUE);
             UserConfig cfg = load_config_file(get_config_path_utf8());
-            apply_window_theme(hwnd, cfg.theme_mode);
+            st->dark = is_dark_theme_active(cfg.theme_mode);
+            FluentPalette pal = get_fluent_palette(st->dark);
+            st->bg_brush = CreateSolidBrush(pal.bg);
+
+            HWND b_scan = CreateWindowExW(0, L"BUTTON", L"Scan",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                kNfW - 102, 11, 52, 28, hwnd, reinterpret_cast<HMENU>(ID_NF_SCAN), st->hInst, nullptr);
+            HWND b_close = CreateWindowExW(0, L"BUTTON", L"\u00D7",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                kNfW - 44, 11, 30, 28, hwnd, reinterpret_cast<HMENU>(ID_NF_CLOSE), st->hInst, nullptr);
+
+            st->list = CreateWindowExW(0, L"LISTBOX", L"",
+                WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT,
+                14, 52, kNfW - 28, 308, hwnd, reinterpret_cast<HMENU>(ID_NF_LIST), st->hInst, nullptr);
+
+            HWND b_conn = CreateWindowExW(0, L"BUTTON", L"Connect",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                14, 370, 168, 32, hwnd, reinterpret_cast<HMENU>(ID_NF_CONNECT), st->hInst, nullptr);
+            HWND b_disc = CreateWindowExW(0, L"BUTTON", L"Disconnect",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                190, 370, 168, 32, hwnd, reinterpret_cast<HMENU>(ID_NF_DISCONNECT), st->hInst, nullptr);
+            HWND b_set = CreateWindowExW(0, L"BUTTON", L"More Wi-Fi settings  \u203A",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                14, 408, kNfW - 28, 28, hwnd, reinterpret_cast<HMENU>(ID_NF_SETTINGS), st->hInst, nullptr);
+
+            HWND tip = create_tooltip(st->hInst, hwnd);
+            add_tooltip(tip, hwnd, b_scan,  L"Trigger a fresh live WLAN beacon scan.");
+            add_tooltip(tip, hwnd, b_close, L"Close Wi-Fi flyout (Esc).");
+            add_tooltip(tip, hwnd, b_conn,  L"Connect to the selected Wi-Fi network (prompts for password if new).");
+            add_tooltip(tip, hwnd, b_disc,  L"Disconnect from the active Wi-Fi network.");
+            add_tooltip(tip, hwnd, b_set,   L"Open the full Win32Bridge Wi-Fi Manager & Location Fix tool.");
+
             load_networks(st, true);
+            return 0;
+        }
+
+        case WM_MEASUREITEM: {
+            auto* mis = reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+            if (mis->CtlID == ID_NF_LIST) {
+                mis->itemHeight = 56;
+                return TRUE;
+            }
+            break;
+        }
+
+        case WM_DRAWITEM: {
+            auto* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+            if (!st || !dis) break;
+            FluentPalette pal = get_fluent_palette(st->dark);
+
+            if (dis->CtlID == ID_NF_LIST) {
+                HDC dc = dis->hDC;
+                RECT r = dis->rcItem;
+                HBRUSH bg = CreateSolidBrush(pal.bg);
+                FillRect(dc, &r, bg);
+                DeleteObject(bg);
+
+                if (dis->itemID == static_cast<UINT>(-1)) return TRUE;
+                bool selected = (dis->itemState & ODS_SELECTED) != 0;
+                RECT card = {r.left + 1, r.top + 3, r.right - 2, r.bottom - 3};
+
+                if (st->nets.empty()) {
+                    draw_fluent_card(dc, card, pal, 10, false);
+                    SetBkMode(dc, TRANSPARENT);
+                    SetTextColor(dc, pal.text);
+                    HGDIOBJ of = SelectObject(dc, get_fluent_font(13, FW_SEMIBOLD));
+                    RECT t1 = {card.left + 14, card.top + 8, card.right - 12, card.top + 27};
+                    const wchar_t* head = (st->last_err == ERROR_ACCESS_DENIED)
+                        ? L"Windows Location blocked Wi-Fi scan"
+                        : L"No Wi-Fi networks detected";
+                    DrawTextW(dc, head, -1, &t1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                    SetTextColor(dc, pal.text_muted);
+                    SelectObject(dc, get_fluent_font(11, FW_NORMAL));
+                    RECT t2 = {card.left + 14, card.top + 27, card.right - 12, card.bottom - 6};
+                    const wchar_t* sub = (st->last_err == ERROR_ACCESS_DENIED)
+                        ? L"Click More Wi-Fi settings below to unlock Location"
+                        : L"Click Scan to refresh or open More Wi-Fi settings";
+                    DrawTextW(dc, sub, -1, &t2, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                    SelectObject(dc, of);
+                    return TRUE;
+                }
+
+                if (dis->itemID >= st->nets.size()) return TRUE;
+                const auto& fn = st->nets[dis->itemID];
+
+                // Draw WinUI 3 elevated network card
+                HBRUSH cbr = CreateSolidBrush(selected ? pal.card_hover : pal.card);
+                HPEN cpen = CreatePen(PS_SOLID, (selected || fn.connected) ? 1 : 1,
+                                      (selected || fn.connected) ? pal.accent : pal.border);
+                HGDIOBJ ob = SelectObject(dc, cbr);
+                HGDIOBJ op = SelectObject(dc, cpen);
+                RoundRect(dc, card.left, card.top, card.right, card.bottom, 10, 10);
+                SelectObject(dc, ob);
+                SelectObject(dc, op);
+                DeleteObject(cbr);
+                DeleteObject(cpen);
+
+                if (selected || fn.connected) {
+                    HBRUSH pbr = CreateSolidBrush(pal.accent);
+                    HPEN ppen = CreatePen(PS_SOLID, 1, pal.accent);
+                    HGDIOBJ ob2 = SelectObject(dc, pbr);
+                    HGDIOBJ op2 = SelectObject(dc, ppen);
+                    RoundRect(dc, card.left + 4, card.top + 11, card.left + 8, card.bottom - 11, 4, 4);
+                    SelectObject(dc, ob2);
+                    SelectObject(dc, op2);
+                    DeleteObject(pbr);
+                    DeleteObject(ppen);
+                }
+
+                draw_wifi_signal_bars(dc, card.left + 16, card.top + 33,
+                                      fn.saved_only ? 0 : fn.signal,
+                                      fn.connected || selected, fn.secured, pal);
+
+                SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, pal.text);
+                HGDIOBJ of = SelectObject(dc, get_fluent_font(13, FW_SEMIBOLD));
+                RECT t1 = {card.left + 52, card.top + 7, card.right - 12, card.top + 26};
+                DrawTextW(dc, fn.ssid.c_str(), -1, &t1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                std::wstring sub;
+                if (fn.connected) {
+                    sub = fn.secured ? L"Connected, secured" : L"Connected, open";
+                    if (fn.signal > 0) sub += L"  \u2022  " + std::to_wstring(fn.signal) + L"%";
+                } else if (fn.saved_only) {
+                    sub = L"Saved Wi-Fi profile (out of range)";
+                } else {
+                    sub = fn.wpa3 ? L"WPA3 Secured" : (fn.secured ? L"Secured" : L"Open network");
+                    sub += L"  \u2022  " + std::to_wstring(fn.signal) + L"%";
+                    if (!fn.profile.empty()) sub += L"  \u2022  Saved";
+                }
+
+                SetTextColor(dc, fn.connected ? pal.accent : pal.text_muted);
+                SelectObject(dc, get_fluent_font(11, fn.connected ? FW_SEMIBOLD : FW_NORMAL));
+                RECT t2 = {card.left + 52, card.top + 27, card.right - 12, card.bottom - 6};
+                DrawTextW(dc, sub.c_str(), -1, &t2, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+                SelectObject(dc, of);
+                return TRUE;
+            }
+
+            if (dis->CtlID == ID_NF_CONNECT) {
+                draw_fluent_button(dis, FluentBtnStyle::Accent, st->dark);
+                return TRUE;
+            }
+            if (dis->CtlID == ID_NF_DISCONNECT) {
+                draw_fluent_button(dis, FluentBtnStyle::Standard, st->dark);
+                return TRUE;
+            }
+            draw_fluent_button(dis, FluentBtnStyle::Subtle, st->dark);
+            return TRUE;
+        }
+
+        case WM_CTLCOLORLISTBOX: {
+            if (st && st->bg_brush) {
+                HDC dc = reinterpret_cast<HDC>(wp);
+                FluentPalette pal = get_fluent_palette(st->dark);
+                SetBkColor(dc, pal.bg);
+                return reinterpret_cast<LRESULT>(st->bg_brush);
+            }
+            break;
+        }
+
+        case WM_ERASEBKGND:
+            return 1;
+
+        case WM_PAINT: {
+            PAINTSTRUCT ps = {};
+            HDC dc = BeginPaint(hwnd, &ps);
+            FluentPalette pal = get_fluent_palette(st ? st->dark : false);
+            draw_fluent_flyout_bg(dc, hwnd, pal);
+
+            // Cobalt accent pill + header title
+            HBRUSH abr = CreateSolidBrush(pal.accent);
+            HPEN ap = CreatePen(PS_SOLID, 1, pal.accent);
+            HGDIOBJ ob = SelectObject(dc, abr);
+            HGDIOBJ op = SelectObject(dc, ap);
+            RoundRect(dc, 16, 17, 21, 33, 4, 4);
+            SelectObject(dc, ob);
+            SelectObject(dc, op);
+            DeleteObject(abr);
+            DeleteObject(ap);
+
+            SetBkMode(dc, TRANSPARENT);
+            SetTextColor(dc, pal.text);
+            HGDIOBJ of = SelectObject(dc, get_fluent_font(16, FW_SEMIBOLD));
+            RECT htr = {28, 12, kNfW - 110, 38};
+            DrawTextW(dc, L"Wi-Fi Networks", -1, &htr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(dc, of);
+
+            // Subtle divider above footer buttons
+            HPEN dpen = CreatePen(PS_SOLID, 1, pal.border);
+            HGDIOBJ odp = SelectObject(dc, dpen);
+            MoveToEx(dc, 14, 363, nullptr);
+            LineTo(dc, kNfW - 14, 363);
+            SelectObject(dc, odp);
+            DeleteObject(dpen);
+
+            EndPaint(hwnd, &ps);
             return 0;
         }
 
@@ -402,7 +616,7 @@ int run_flyout_network(HINSTANCE hInst, const std::wstring&) {
     wc.hIcon = get_app_icon(hInst, false);
     wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    wc.hbrBackground = nullptr;
     wc.lpszClassName = L"W32B_NetFlyout";
     RegisterClassExW(&wc);
 
@@ -410,10 +624,11 @@ int run_flyout_network(HINSTANCE hInst, const std::wstring&) {
     st.hInst = hInst;
     HWND hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
         wc.lpszClassName, L"Available Networks",
-        WS_POPUP | WS_BORDER,
-        0, 0, 348, 312, nullptr, nullptr, hInst, &st);
-    install_pro_chrome(hwnd, hInst, L"Available Wi-Fi Networks", L"", true);
-    position_bottom_right_flyout(hwnd, 348, 312 + kCompactHeaderH);
+        WS_POPUP,
+        0, 0, kNfW, kNfH, nullptr, nullptr, hInst, &st);
+    apply_app_icon(hInst, hwnd);
+    position_bottom_right_flyout(hwnd, kNfW, kNfH);
+    apply_winui3_window_frame(hwnd, st.dark, true);
     return run_window_loop(hwnd);
 }
 
