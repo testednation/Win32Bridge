@@ -121,33 +121,85 @@ void init_dpi_and_controls() {
     InitCommonControlsEx(&icc);
 }
 
-HFONT get_ui_font() {
-    static HFONT s_font = nullptr;
-    if (!s_font) {
-        NONCLIENTMETRICSW ncm = {};
-        ncm.cbSize = sizeof(ncm);
-        if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0)) {
-            s_font = CreateFontIndirectW(&ncm.lfMessageFont);
-        }
-        if (!s_font) {
-            s_font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+static int CALLBACK check_font_exists_cb(const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM lp) {
+    *reinterpret_cast<bool*>(lp) = true;
+    return 0;
+}
+
+static bool font_family_installed(const wchar_t* face) {
+    if (!face || !face[0]) return false;
+    HDC dc = GetDC(nullptr);
+    if (!dc) return false;
+    LOGFONTW lf = {};
+    lf.lfCharSet = DEFAULT_CHARSET;
+    wcsncpy(lf.lfFaceName, face, LF_FACESIZE - 1);
+    bool found = false;
+    EnumFontFamiliesExW(dc, &lf, check_font_exists_cb, reinterpret_cast<LPARAM>(&found), 0);
+    ReleaseDC(nullptr, dc);
+    return found;
+}
+
+const wchar_t* get_pro_ui_font_face(bool display_size) {
+    static const wchar_t* s_disp = nullptr;
+    static const wchar_t* s_text = nullptr;
+    if (!s_disp) {
+        static const wchar_t* kDispCandidates[] = {
+            L"Segoe UI Variable Display",
+            L"Segoe UI",
+            L"Inter",
+            L"IBM Plex Sans",
+            L"Noto Sans",
+            L"DejaVu Sans",
+            L"Tahoma"
+        };
+        s_disp = L"Segoe UI";
+        for (const wchar_t* cand : kDispCandidates) {
+            if (font_family_installed(cand)) { s_disp = cand; break; }
         }
     }
-    return s_font;
+    if (!s_text) {
+        static const wchar_t* kTextCandidates[] = {
+            L"Segoe UI Variable Text",
+            L"Segoe UI",
+            L"Inter",
+            L"IBM Plex Sans",
+            L"Noto Sans",
+            L"DejaVu Sans",
+            L"Tahoma"
+        };
+        s_text = L"Segoe UI";
+        for (const wchar_t* cand : kTextCandidates) {
+            if (font_family_installed(cand)) { s_text = cand; break; }
+        }
+    }
+    return display_size ? s_disp : s_text;
+}
+
+const wchar_t* get_pro_mono_font_face() {
+    static const wchar_t* s_mono = nullptr;
+    if (!s_mono) {
+        static const wchar_t* kMonoCandidates[] = {
+            L"Cascadia Mono",
+            L"Consolas",
+            L"JetBrains Mono",
+            L"DejaVu Sans Mono",
+            L"Liberation Mono",
+            L"Courier New"
+        };
+        s_mono = L"Consolas";
+        for (const wchar_t* cand : kMonoCandidates) {
+            if (font_family_installed(cand)) { s_mono = cand; break; }
+        }
+    }
+    return s_mono;
+}
+
+HFONT get_ui_font() {
+    return get_fluent_font(13, FW_NORMAL);
 }
 
 HFONT get_ui_bold_font() {
-    static HFONT s_bold = nullptr;
-    if (!s_bold) {
-        NONCLIENTMETRICSW ncm = {};
-        ncm.cbSize = sizeof(ncm);
-        if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(ncm), &ncm, 0)) {
-            ncm.lfMessageFont.lfWeight = FW_SEMIBOLD;
-            s_bold = CreateFontIndirectW(&ncm.lfMessageFont);
-        }
-        if (!s_bold) s_bold = get_ui_font();
-    }
-    return s_bold;
+    return get_fluent_font(13, FW_SEMIBOLD);
 }
 
 HFONT get_mono_font() {
@@ -155,7 +207,7 @@ HFONT get_mono_font() {
     if (!s_mono) {
         s_mono = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
                              DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                             CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
+                             CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, get_pro_mono_font_face());
         if (!s_mono) s_mono = static_cast<HFONT>(GetStockObject(ANSI_FIXED_FONT));
     }
     return s_mono;
@@ -767,23 +819,24 @@ HBRUSH get_surface_brush() {
 
 HFONT get_fluent_font(int px_height, int weight) {
     struct CachedFont { int px; int wt; HFONT hf; };
-    static CachedFont cache[24] = {};
+    static CachedFont cache[32] = {};
     static int count = 0;
     for (int i = 0; i < count; ++i) {
         if (cache[i].px == px_height && cache[i].wt == weight) return cache[i].hf;
     }
+    const wchar_t* face = get_pro_ui_font_face(px_height >= 17);
     HFONT f = CreateFontW(-px_height, 0, 0, 0, weight, FALSE, FALSE, FALSE,
                           DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-    if (!f) f = get_ui_font();
-    if (count < 24) {
+                          CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, face);
+    if (!f) f = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+    if (count < 32) {
         cache[count++] = {px_height, weight, f};
     }
     return f;
 }
 
 HFONT get_header_title_font() {
-    return get_fluent_font(18, FW_SEMIBOLD);
+    return get_fluent_font(19, FW_SEMIBOLD);
 }
 
 HFONT get_header_sub_font() {
@@ -792,6 +845,268 @@ HFONT get_header_sub_font() {
 
 HFONT get_section_font() {
     return get_fluent_font(13, FW_SEMIBOLD);
+}
+
+static COLORREF blend_color_with_white(COLORREF c, int white_pct) {
+    int r = (GetRValue(c) * (100 - white_pct) + 255 * white_pct) / 100;
+    int g = (GetGValue(c) * (100 - white_pct) + 255 * white_pct) / 100;
+    int b = (GetBValue(c) * (100 - white_pct) + 255 * white_pct) / 100;
+    return RGB(std::min(255, r), std::min(255, g), std::min(255, b));
+}
+
+void draw_fluent_icon(HDC dc, RECT box, FluentIcon icon, COLORREF color, int stroke) {
+    int w = box.right - box.left;
+    int h = box.bottom - box.top;
+    int cx = (box.left + box.right) / 2;
+    int cy = (box.top + box.bottom) / 2;
+    int r = std::max(6, std::min(w, h) / 2 - 2);
+    auto sc = [&](int v) -> int { return (v * r) / 10; };
+
+    HPEN pen = CreatePen(PS_SOLID, std::max(1, stroke), color);
+    HBRUSH br = CreateSolidBrush(color);
+    HGDIOBJ op = SelectObject(dc, pen);
+    HGDIOBJ ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+
+    switch (icon) {
+        case FluentIcon::Wifi: {
+            // 4 crisp ascending signal bars
+            for (int i = 0; i < 4; ++i) {
+                int bx = cx - sc(8) + i * std::max(3, sc(5));
+                int bh = std::max(3, sc(3 + i * 2));
+                int bw = std::max(2, sc(3));
+                RECT bar = {bx, cy + sc(7) - bh, bx + bw, cy + sc(7)};
+                FillRect(dc, &bar, br);
+            }
+            break;
+        }
+        case FluentIcon::Sound: {
+            POINT spk[6] = {
+                {cx - sc(8), cy - sc(2)}, {cx - sc(4), cy - sc(2)}, {cx + sc(1), cy - sc(7)},
+                {cx + sc(1), cy + sc(7)}, {cx - sc(4), cy + sc(2)}, {cx - sc(8), cy + sc(2)}
+            };
+            SelectObject(dc, br);
+            Polygon(dc, spk, 6);
+            SelectObject(dc, GetStockObject(NULL_BRUSH));
+            MoveToEx(dc, cx + sc(5), cy - sc(3), nullptr); LineTo(dc, cx + sc(5), cy + sc(4));
+            MoveToEx(dc, cx + sc(8), cy - sc(6), nullptr); LineTo(dc, cx + sc(8), cy + sc(7));
+            break;
+        }
+        case FluentIcon::Display: {
+            RoundRect(dc, cx - sc(9), cy - sc(7), cx + sc(9), cy + sc(4), 3, 3);
+            MoveToEx(dc, cx, cy + sc(4), nullptr); LineTo(dc, cx, cy + sc(8));
+            MoveToEx(dc, cx - sc(5), cy + sc(8), nullptr); LineTo(dc, cx + sc(5), cy + sc(8));
+            break;
+        }
+        case FluentIcon::Update: {
+            // Circular sync ring + top-right arrowhead
+            Arc(dc, cx - sc(7), cy - sc(7), cx + sc(8), cy + sc(8), cx + sc(6), cy - sc(4), cx + sc(7), cy + sc(2));
+            MoveToEx(dc, cx + sc(3), cy - sc(7), nullptr); LineTo(dc, cx + sc(7), cy - sc(3)); LineTo(dc, cx + sc(2), cy - sc(2));
+            break;
+        }
+        case FluentIcon::Privacy:
+        case FluentIcon::Defender:
+        case FluentIcon::CheckShield: {
+            POINT sh[5] = {
+                {cx, cy - sc(9)}, {cx + sc(8), cy - sc(5)}, {cx + sc(6), cy + sc(4)},
+                {cx, cy + sc(9)}, {cx - sc(6), cy + sc(4)}
+            };
+            POINT sh6[6] = {
+                {cx, cy - sc(9)}, {cx + sc(8), cy - sc(5)}, {cx + sc(6), cy + sc(4)},
+                {cx, cy + sc(9)}, {cx - sc(6), cy + sc(4)}, {cx - sc(8), cy - sc(5)}
+            };
+            (void)sh;
+            Polygon(dc, sh6, 6);
+            if (icon != FluentIcon::Privacy) {
+                MoveToEx(dc, cx - sc(3), cy, nullptr);
+                LineTo(dc, cx - sc(1), cy + sc(3));
+                LineTo(dc, cx + sc(4), cy - sc(3));
+            } else {
+                RECT dot = {cx - sc(2), cy - sc(2), cx + sc(2), cy + sc(3)};
+                FillRect(dc, &dot, br);
+            }
+            break;
+        }
+        case FluentIcon::Bluetooth: {
+            MoveToEx(dc, cx, cy - sc(8), nullptr); LineTo(dc, cx, cy + sc(8));
+            MoveToEx(dc, cx - sc(5), cy - sc(4), nullptr); LineTo(dc, cx + sc(5), cy + sc(4)); LineTo(dc, cx, cy + sc(8));
+            MoveToEx(dc, cx - sc(5), cy + sc(4), nullptr); LineTo(dc, cx + sc(5), cy - sc(4)); LineTo(dc, cx, cy - sc(8));
+            break;
+        }
+        case FluentIcon::Apps:
+        case FluentIcon::GridTools: {
+            int g = std::max(2, sc(2));
+            int b = std::max(4, sc(6));
+            RoundRect(dc, cx - b - g / 2, cy - b - g / 2, cx - g / 2, cy - g / 2, 2, 2);
+            RoundRect(dc, cx + g / 2, cy - b - g / 2, cx + b + g / 2, cy - g / 2, 2, 2);
+            RoundRect(dc, cx - b - g / 2, cy + g / 2, cx - g / 2, cy + b + g / 2, 2, 2);
+            RoundRect(dc, cx + g / 2, cy + g / 2, cx + b + g / 2, cy + b + g / 2, 2, 2);
+            break;
+        }
+        case FluentIcon::DefaultApps: {
+            RoundRect(dc, cx - sc(8), cy - sc(7), cx + sc(8), cy + sc(7), 3, 3);
+            MoveToEx(dc, cx - sc(4), cy, nullptr); LineTo(dc, cx - sc(1), cy + sc(3)); LineTo(dc, cx + sc(4), cy - sc(3));
+            break;
+        }
+        case FluentIcon::Tweaks:
+        case FluentIcon::Sliders:
+        case FluentIcon::ControlPanel: {
+            for (int row = -1; row <= 1; ++row) {
+                int y = cy + row * std::max(4, sc(5));
+                MoveToEx(dc, cx - sc(8), y, nullptr); LineTo(dc, cx + sc(8), y);
+                int kx = cx + (row == 0 ? sc(3) : -sc(3));
+                RECT kn = {kx - 2, y - 2, kx + 3, y + 3};
+                FillRect(dc, &kn, br);
+            }
+            break;
+        }
+        case FluentIcon::Shells:
+        case FluentIcon::Desktops: {
+            RoundRect(dc, cx - sc(9), cy - sc(7), cx + sc(3), cy + sc(2), 2, 2);
+            RoundRect(dc, cx - sc(3), cy - sc(2), cx + sc(9), cy + sc(7), 2, 2);
+            break;
+        }
+        case FluentIcon::Project: {
+            RoundRect(dc, cx - sc(9), cy - sc(5), cx - sc(1), cy + sc(4), 2, 2);
+            RoundRect(dc, cx + sc(1), cy - sc(5), cx + sc(9), cy + sc(4), 2, 2);
+            MoveToEx(dc, cx - sc(5), cy + sc(7), nullptr); LineTo(dc, cx + sc(5), cy + sc(7));
+            break;
+        }
+        case FluentIcon::ScreenClip: {
+            int s = sc(7), t = sc(3);
+            MoveToEx(dc, cx - s, cy - t, nullptr); LineTo(dc, cx - s, cy - s); LineTo(dc, cx - t, cy - s);
+            MoveToEx(dc, cx + t, cy - s, nullptr); LineTo(dc, cx + s, cy - s); LineTo(dc, cx + s, cy - t);
+            MoveToEx(dc, cx - s, cy + t, nullptr); LineTo(dc, cx - s, cy + s); LineTo(dc, cx - t, cy + s);
+            MoveToEx(dc, cx + t, cy + s, nullptr); LineTo(dc, cx + s, cy + s); LineTo(dc, cx + s, cy + t);
+            break;
+        }
+        case FluentIcon::Perf: {
+            // Speedometer dial + needle
+            Arc(dc, cx - sc(8), cy - sc(6), cx + sc(9), cy + sc(10), cx + sc(8), cy + sc(3), cx - sc(8), cy + sc(3));
+            MoveToEx(dc, cx, cy + sc(4), nullptr); LineTo(dc, cx + sc(5), cy - sc(3));
+            RECT hub = {cx - 2, cy + sc(2), cx + 3, cy + sc(6)};
+            FillRect(dc, &hub, br);
+            break;
+        }
+        case FluentIcon::Clipboard: {
+            RoundRect(dc, cx - sc(6), cy - sc(5), cx + sc(7), cy + sc(8), 2, 2);
+            RECT clip = {cx - sc(3), cy - sc(8), cx + sc(4), cy - sc(3)};
+            FillRect(dc, &clip, br);
+            break;
+        }
+        case FluentIcon::Emoji: {
+            Ellipse(dc, cx - sc(8), cy - sc(8), cx + sc(9), cy + sc(9));
+            RECT e1 = {cx - sc(4), cy - sc(3), cx - sc(1), cy};
+            RECT e2 = {cx + sc(2), cy - sc(3), cx + sc(5), cy};
+            FillRect(dc, &e1, br); FillRect(dc, &e2, br);
+            Arc(dc, cx - sc(4), cy - sc(1), cx + sc(5), cy + sc(6), cx - sc(4), cy + sc(2), cx + sc(5), cy + sc(2));
+            break;
+        }
+        case FluentIcon::Power: {
+            // Lightning bolt
+            POINT bolt[6] = {
+                {cx + sc(1), cy - sc(8)}, {cx - sc(6), cy + sc(1)}, {cx, cy + sc(1)},
+                {cx - sc(1), cy + sc(8)}, {cx + sc(6), cy - sc(1)}, {cx, cy - sc(1)}
+            };
+            SelectObject(dc, br);
+            Polygon(dc, bolt, 6);
+            break;
+        }
+        case FluentIcon::Rescue: {
+            // Medical/rescue cross inside rounded square
+            RoundRect(dc, cx - sc(8), cy - sc(8), cx + sc(8), cy + sc(8), 4, 4);
+            RECT hbar = {cx - sc(5), cy - 1, cx + sc(5), cy + 2};
+            RECT vbar = {cx - 1, cy - sc(5), cx + 2, cy + sc(5)};
+            FillRect(dc, &hbar, br);
+            FillRect(dc, &vbar, br);
+            break;
+        }
+        case FluentIcon::Clock: {
+            Ellipse(dc, cx - sc(8), cy - sc(8), cx + sc(9), cy + sc(9));
+            MoveToEx(dc, cx, cy, nullptr); LineTo(dc, cx, cy - sc(5));
+            MoveToEx(dc, cx, cy, nullptr); LineTo(dc, cx + sc(4), cy + sc(2));
+            break;
+        }
+        case FluentIcon::Store: {
+            // Shopping bag / package box
+            RoundRect(dc, cx - sc(7), cy - sc(3), cx + sc(7), cy + sc(8), 2, 2);
+            Arc(dc, cx - sc(4), cy - sc(8), cx + sc(5), cy, cx + sc(5), cy - sc(3), cx - sc(4), cy - sc(3));
+            break;
+        }
+        case FluentIcon::Photos: {
+            RoundRect(dc, cx - sc(8), cy - sc(7), cx + sc(8), cy + sc(7), 2, 2);
+            MoveToEx(dc, cx - sc(6), cy + sc(4), nullptr);
+            LineTo(dc, cx - sc(1), cy - sc(1));
+            LineTo(dc, cx + sc(2), cy + sc(2));
+            LineTo(dc, cx + sc(5), cy - sc(2));
+            LineTo(dc, cx + sc(7), cy + sc(4));
+            break;
+        }
+        case FluentIcon::DiskSpace: {
+            // Pie / drive cylinder chart
+            Ellipse(dc, cx - sc(8), cy - sc(8), cx + sc(9), cy + sc(9));
+            MoveToEx(dc, cx, cy, nullptr); LineTo(dc, cx, cy - sc(8));
+            MoveToEx(dc, cx, cy, nullptr); LineTo(dc, cx + sc(7), cy + sc(3));
+            break;
+        }
+        case FluentIcon::Search: {
+            Ellipse(dc, cx - sc(7), cy - sc(7), cx + sc(4), cy + sc(4));
+            MoveToEx(dc, cx + sc(3), cy + sc(3), nullptr);
+            LineTo(dc, cx + sc(8), cy + sc(8));
+            break;
+        }
+        case FluentIcon::Recorder: {
+            RoundRect(dc, cx - sc(3), cy - sc(8), cx + sc(4), cy + sc(2), 5, 5);
+            Arc(dc, cx - sc(6), cy - sc(3), cx + sc(7), cy + sc(6), cx - sc(6), cy + sc(1), cx + sc(7), cy + sc(1));
+            MoveToEx(dc, cx, cy + sc(6), nullptr); LineTo(dc, cx, cy + sc(9));
+            MoveToEx(dc, cx - sc(4), cy + sc(9), nullptr); LineTo(dc, cx + sc(4), cy + sc(9));
+            break;
+        }
+        case FluentIcon::Camera: {
+            RoundRect(dc, cx - sc(8), cy - sc(4), cx + sc(8), cy + sc(6), 3, 3);
+            RECT top = {cx - sc(3), cy - sc(7), cx + sc(4), cy - sc(4)};
+            FillRect(dc, &top, br);
+            Ellipse(dc, cx - sc(3), cy - sc(2), cx + sc(4), cy + sc(5));
+            break;
+        }
+        case FluentIcon::Users: {
+            Ellipse(dc, cx - sc(4), cy - sc(8), cx + sc(4), cy - sc(1));
+            Arc(dc, cx - sc(7), cy + sc(1), cx + sc(8), cy + sc(12), cx + sc(8), cy + sc(7), cx - sc(7), cy + sc(7));
+            break;
+        }
+        case FluentIcon::TrashClean: {
+            MoveToEx(dc, cx - sc(7), cy - sc(5), nullptr); LineTo(dc, cx + sc(7), cy - sc(5));
+            RECT cap = {cx - sc(3), cy - sc(8), cx + sc(4), cy - sc(5)};
+            FillRect(dc, &cap, br);
+            RoundRect(dc, cx - sc(5), cy - sc(4), cx + sc(6), cy + sc(8), 2, 2);
+            MoveToEx(dc, cx - sc(2), cy - sc(1), nullptr); LineTo(dc, cx - sc(2), cy + sc(5));
+            MoveToEx(dc, cx + sc(2), cy - sc(1), nullptr); LineTo(dc, cx + sc(2), cy + sc(5));
+            break;
+        }
+    }
+
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(pen);
+    DeleteObject(br);
+}
+
+void draw_fluent_icon_badge(HDC dc, RECT box, FluentIcon icon, COLORREF accent, int radius) {
+    COLORREF fill = blend_color_with_white(accent, 88);
+    COLORREF bdr  = blend_color_with_white(accent, 72);
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, bdr);
+    HGDIOBJ ob = SelectObject(dc, br);
+    HGDIOBJ op = SelectObject(dc, pen);
+    RoundRect(dc, box.left, box.top, box.right, box.bottom, radius, radius);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(br);
+    DeleteObject(pen);
+
+    RECT inner = box;
+    int pad = std::max<int>(4, static_cast<int>((box.right - box.left) / 5));
+    InflateRect(&inner, -pad, -pad);
+    draw_fluent_icon(dc, inner, icon, accent, (box.right - box.left >= 36) ? 2 : 2);
 }
 
 void apply_winui3_window_frame(HWND hwnd, bool dark, bool borderless_popup) {

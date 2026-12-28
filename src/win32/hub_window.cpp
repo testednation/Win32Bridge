@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -140,7 +141,7 @@ bool prompt_route_override_dialog(HINSTANCE hInst, HWND parent,
     wc.hIcon = get_app_icon(hInst, false);
     wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    wc.hbrBackground = get_canvas_brush();
     wc.lpszClassName = L"W32B_RouteOverrideDlg";
     RegisterClassExW(&wc);
 
@@ -154,6 +155,7 @@ bool prompt_route_override_dialog(HINSTANCE hInst, HWND parent,
         wc.lpszClassName, L"Edit Custom Route Override",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU,
         CW_USEDEFAULT, CW_USEDEFAULT, 502, 174, parent, nullptr, hInst, &st);
+    apply_winui3_window_frame(dlg, false, false);
     center_window(dlg);
     ShowWindow(dlg, SW_SHOW);
     UpdateWindow(dlg);
@@ -176,51 +178,50 @@ bool prompt_route_override_dialog(HINSTANCE hInst, HWND parent,
 }
 
 // ============================================================================
-// Colorful Beginner Simple Mode Cards (BS_OWNERDRAW)
+// Modern Fluent Simple Mode Cards (BS_OWNERDRAW with Pure-GDI Vector Icons)
 // ============================================================================
 
 struct SimpleCard {
-    const wchar_t* badge;
+    const wchar_t* tag;
     const wchar_t* title;
     const wchar_t* subtitle;
     const char* applet_id;
     const wchar_t* uri_hint;
     const wchar_t* tooltip;
     COLORREF accent;
-    COLORREF bg;
-    COLORREF border;
+    FluentIcon icon;
 };
 
 static const SimpleCard kSimpleCards[] = {
-    {L"WI-FI", L"Wi-Fi & Internet", L"Connect to Wi-Fi networks\nor fix Windows 11 Wi-Fi scan",
+    {L"NETWORK", L"Wi-Fi & Internet", L"Connect to Wi-Fi networks or fix\nWindows 11 24H2 Wi-Fi scanning",
      "wifi", L"ms-settings:network-wifi",
      L"Scan nearby Wi-Fi networks, connect easily, or fix Windows 11 24H2 Location blocking in 1 click.",
-     RGB(0, 103, 192), RGB(255, 255, 255), RGB(222, 228, 236)},
+     RGB(0, 103, 192), FluentIcon::Wifi},
 
-    {L"AUDIO", L"Sound & Volume", L"Switch speakers or headphones\nand adjust per-app volume",
+    {L"AUDIO", L"Sound & Volume", L"Switch speakers or headphones\nand adjust per-app volume levels",
      "sound", L"ms-settings:apps-volume",
      L"Change your default speakers or headphones in 1 click and control individual app volumes.",
-     RGB(16, 138, 86), RGB(255, 255, 255), RGB(222, 228, 236)},
+     RGB(16, 138, 86), FluentIcon::Sound},
 
-    {L"SCREEN", L"Display & Night Light", L"Change screen resolution, text\nscale & warm eye-care filter",
+    {L"DISPLAY", L"Display & Night Light", L"Change screen resolution, DPI scale\nand warm eye-care color filter",
      "display", L"ms-settings:display",
      L"Adjust monitor resolution, text scaling, or slide Night Light warmth for comfortable evening viewing.",
-     RGB(217, 119, 6), RGB(255, 255, 255), RGB(222, 228, 236)},
+     RGB(217, 119, 6), FluentIcon::Display},
 
-    {L"UPDATE", L"Windows Updates", L"Check & install Windows updates\non your own schedule",
+    {L"UPDATES", L"Windows Updates", L"Check updates, pin Win11 version\nand block forced auto-reboots",
      "update", L"ms-settings:windowsupdate",
-     L"Search for pending updates, inspect update history, and install updates when you choose.",
-     RGB(0, 120, 212), RGB(255, 255, 255), RGB(222, 228, 236)},
+     L"Search for pending updates, pin TargetReleaseVersion, or pause updates on your own schedule.",
+     RGB(0, 120, 212), FluentIcon::Update},
 
-    {L"FIXES", L"Win11 Fixes, I/O & Tweaks", L"Fix ucpd.sys, SMB, Open File warning,\nDisk/Network I/O, menu & shells",
+    {L"TWEAKS", L"Win11 Fixes, I/O & Shells", L"Fix ucpd.sys, 24H2 SMB, Open File,\nDisk/Network I/O & classic shells",
      "fixes", L"ms-settings:personalization",
      L"Disable & reverse Win11 annoyances (ucpd.sys, 24H2 network sharing, Open File warning, ads), Disk/NTFS/Network I/O tweaks, classic menu & shells.",
-     RGB(124, 58, 207), RGB(255, 255, 255), RGB(222, 228, 236)},
+     RGB(116, 58, 207), FluentIcon::Tweaks},
 
-    {L"CLEAN", L"Clean Windows Bloat", L"Safely turn off unwanted UWP\napps with 1-click undo",
+    {L"CLEANER", L"Remove UWP & Bloat", L"Disable bloat or remove ALL UWP\napps with automatic backup & undo",
      "uwp", L"ms-settings:appsfeatures",
-     L"Safely disable unwanted Windows bloat (Widgets, Copilot, Bing, Tips) with guaranteed 1-click Restore All.",
-     RGB(196, 43, 28), RGB(255, 255, 255), RGB(222, 228, 236)},
+     L"Disable unwanted Windows bloat, remove all removable UWP/Appx packages with auto-backup, or restore everything in 1 click.",
+     RGB(196, 43, 28), FluentIcon::TrashClean},
 };
 
 struct SimpleActionPill {
@@ -229,15 +230,20 @@ struct SimpleActionPill {
     int ctrl_id;
     COLORREF fill;
     COLORREF text_col;
+    FluentIcon icon;
 };
 
 // ============================================================================
-// Main Hub Control Center IDs & Advanced 30-Tile Launchpad
+// Main Hub Control Center IDs & Advanced 30-Tile Icon Launchpad
 // ============================================================================
 
 enum HubCtrlId {
-    ID_TAB = 100,
     ID_STATUS = 101,
+
+    // Modern Fluent Segmented Navigation Tabs (replaces legacy WC_TABCONTROLW)
+    ID_NAV_TAB0 = 104,
+    ID_NAV_TAB1 = 105,
+    ID_NAV_TAB2 = 106,
 
     // Top Header buttons
     ID_HDR_MODE_TOGGLE   = 109,
@@ -247,12 +253,12 @@ enum HubCtrlId {
     ID_HDR_UWP_MGR       = 113,
     ID_HDR_BEGINNER_HELP = 114,
 
-    // Simple Mode colorful cards (150..165) & bottom pills (170..179)
+    // Simple Mode cards (150..165) & bottom pills (170..179)
     ID_SIMPLE_CARD_BASE  = 150,
     ID_SIMPLE_ENABLE     = 170,
     ID_SIMPLE_TO_ADV     = 173,
 
-    // Tab 0 (Advanced): Launchpad buttons (200..240)
+    // Tab 0 (Advanced): 30 Launchpad icon tiles (200..240)
     ID_BTN_BASE = 200,
 
     // Tab 1 (Advanced): Routes Explorer
@@ -282,10 +288,10 @@ enum HubCtrlId {
 static const SimpleActionPill kSimplePills[] = {
     {L"Enable Win32Bridge (1-Click Safe Setup)",
      L"Saves a backup snapshot first, activates classic Win32 links for your user account, and starts the taskbar tray icon.",
-     ID_SIMPLE_ENABLE, RGB(16, 138, 86), RGB(255, 255, 255)},
-    {L"More Tools & Advanced Settings (30 Tools) >>",
+     ID_SIMPLE_ENABLE, RGB(16, 138, 86), RGB(255, 255, 255), FluentIcon::CheckShield},
+    {L"Explore All 30 Tools & Advanced Mode  \u203A",
      L"Switch to Advanced Mode for WinUI 3 Flyouts, Performance/DNS/Power, Rescue & Snapshots, Disk Space, Context Menu, Local Accounts & 175+ URI routes.",
-     ID_SIMPLE_TO_ADV, RGB(0, 103, 192), RGB(255, 255, 255)},
+     ID_SIMPLE_TO_ADV, RGB(0, 103, 192), RGB(255, 255, 255), FluentIcon::GridTools},
 };
 
 struct LaunchTile {
@@ -293,95 +299,91 @@ struct LaunchTile {
     const char* applet_id;
     const wchar_t* uri_hint;
     const wchar_t* tooltip;
-    int group_idx; // 0 = Settings & Shells (5x2), 1 = Quick Popups & Perf (5x2), 2 = Classic Apps & Power Tools (5x2)
+    int group_idx; // 0 = Settings & Shells (5x2), 1 = WinUI 3 Flyouts & Perf (5x2), 2 = Classic Apps & Power Tools (5x2)
+    FluentIcon icon;
 };
 
 static const LaunchTile kLaunchTiles[] = {
-    // Group 0: Settings, Tweaks & Multi-Shell (5x2 = 10 tiles)
-    {L"Wi-Fi && Network",         "wifi",            L"ms-settings:network-wifi",
-     L"Scan Wi-Fi networks, fix Win11 24H2 Location blocking, connect using WPA2/WPA3, view IPv4 adapters, or open ncpa.cpl.\nReplaces: ms-settings:network-wifi", 0},
-    {L"Sound && VU Mixer",        "sound",           L"ms-settings:apps-volume",
-     L"Switch playback devices with 1 click, monitor live WASAPI output VU levels, and control per-app volumes.\nReplaces: ms-settings:sound & apps-volume", 0},
-    {L"Display && HDR/DPI",       "display",         L"ms-settings:display",
-     L"Change monitor resolution/Hz, toggle HDR, adjust per-monitor DPI scaling, and slide Night Light warmth.\nReplaces: ms-settings:display & nightlight", 0},
+    // Group 0: System, Settings, Tweaks & Multi-Shell (5x2 = 10 tiles)
+    {L"Wi-Fi & Network",          "wifi",            L"ms-settings:network-wifi",
+     L"Scan Wi-Fi networks, fix Win11 24H2 Location blocking, connect using WPA2/WPA3, view IPv4 adapters, or open ncpa.cpl.\nReplaces: ms-settings:network-wifi", 0, FluentIcon::Wifi},
+    {L"Sound & VU Mixer",         "sound",           L"ms-settings:apps-volume",
+     L"Switch playback devices with 1 click, monitor live WASAPI output VU levels, and control per-app volumes.\nReplaces: ms-settings:sound & apps-volume", 0, FluentIcon::Sound},
+    {L"Display & HDR/DPI",        "display",         L"ms-settings:display",
+     L"Change monitor resolution/Hz, toggle HDR, adjust per-monitor DPI scaling, and slide Night Light warmth.\nReplaces: ms-settings:display & nightlight", 0, FluentIcon::Display},
     {L"Windows Update",           "update",          L"ms-settings:windowsupdate",
-     L"Manual WUA updates, version pinning (TargetReleaseVersion), pause updates 35/365d & block forced auto-reboots.\nReplaces: ms-settings:windowsupdate", 0},
+     L"Manual WUA updates, version pinning (TargetReleaseVersion), pause updates 35/365d & block forced auto-reboots.\nReplaces: ms-settings:windowsupdate", 0, FluentIcon::Update},
     {L"Privacy Controls",         "privacy",         L"ms-settings:privacy",
-     L"Turn Camera, Microphone, Location, Contacts, and Advertising ID permissions on or off with clear checkboxes.\nReplaces: ms-settings:privacy-*", 0},
-    {L"Bluetooth && Devices",     "bluetooth",       L"ms-settings:bluetooth",
-     L"View paired Bluetooth devices and MAC addresses, remove old pairings, or jump straight to classic bthprops.cpl.\nReplaces: ms-settings:bluetooth", 0},
-    {L"Apps && Autoruns",         "apps",            L"ms-settings:appsfeatures",
-     L"Search installed desktop programs to uninstall quickly, plus Autoruns-Lite for Run/Startup/Services with safe reversible disable.\nReplaces: ms-settings:appsfeatures & startupapps", 0},
+     L"Turn Camera, Microphone, Location, Contacts, and Advertising ID permissions on or off with clear checkboxes.\nReplaces: ms-settings:privacy-*", 0, FluentIcon::Privacy},
+    {L"Bluetooth & Devices",      "bluetooth",       L"ms-settings:bluetooth",
+     L"View paired Bluetooth devices and MAC addresses, remove old pairings, or jump straight to classic bthprops.cpl.\nReplaces: ms-settings:bluetooth", 0, FluentIcon::Bluetooth},
+    {L"Apps & Autoruns",          "apps",            L"ms-settings:appsfeatures",
+     L"Search installed desktop programs to uninstall quickly, plus Autoruns-Lite for Run/Startup/Services with safe reversible disable.\nReplaces: ms-settings:appsfeatures & startupapps", 0, FluentIcon::Apps},
     {L"Default Apps",             "defaultapps",     L"ms-settings:defaultapps",
-     L"Inspect file & protocol handlers (.pdf, .png, .mp4, http, mailto) and assign any Win32 .exe directly.\nReplaces: ms-settings:defaultapps", 0},
-    {L"Tweaks, Fixes && I/O",     "tweaks",          L"ms-settings:personalization",
-     L"Classic Win11 Explorer Tweaks, Win11 Annoyance Fixes (ucpd.sys, 24H2 SMB, Open File warning), and Reversible Disk/NTFS/Network I/O Tweaks.", 0},
+     L"Inspect file & protocol handlers (.pdf, .png, .mp4, http, mailto) and assign any Win32 .exe directly.\nReplaces: ms-settings:defaultapps", 0, FluentIcon::DefaultApps},
+    {L"Tweaks, Fixes & I/O",      "tweaks",          L"ms-settings:personalization",
+     L"Classic Win11 Explorer Tweaks, Win11 Annoyance Fixes (ucpd.sys, 24H2 SMB, Open File warning), and Reversible Disk/NTFS/Network I/O Tweaks.", 0, FluentIcon::Tweaks},
     {L"Multi-Shell Bridge",       "shells",          L"ms-settings:personalization-start",
-     L"Partner with ANY shell: Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo, Blackbox, LiteStep, or Custom .exe!", 0},
+     L"Partner with ANY shell: Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo, Blackbox, LiteStep, or Custom .exe!", 0, FluentIcon::Shells},
 
-    // Group 1: Quick Popups, Performance, Power & Rescue (5x2 = 10 tiles)
-    {L"Available Networks",       "flyout-net",      L"ms-availablenetworks:",
-     L"Compact popup above the taskbar clock for quick Wi-Fi connecting/disconnecting.\nHotkey: Ctrl+Alt+N", 1},
-    {L"Quick Controls && Log",    "flyout-controls", L"ms-actioncenter:",
-     L"Volume, Brightness, Night Light, Sleep, and Classic Notification History log.\nHotkey: Ctrl+Alt+A", 1},
-    {L"Display Projection",       "flyout-project",  L"ms-projection:",
-     L"Switch between PC screen only, Duplicate, Extend, or Second screen only (keys 1-4).\nHotkey: Ctrl+Alt+P", 1},
-    {L"ScreenClip && Annotate",   "flyout-clip",     L"ms-screenclip:",
-     L"Drag any region to copy + open native GDI Annotator (Pen, Highlight, Arrow, Box, Redact, Undo, PNG/BMP).\nHotkey: Ctrl+Alt+S", 1},
-    {L"Perf, DNS && GPU",         "perf",            L"ms-settings:network",
-     L"1-click DNS Quick-Switcher (Cloudflare/Quad9/Google/AdGuard), Nagle TCP tweaks, MPO/GameDVR/Mouse/HAGS latency tweaks.", 1},
+    // Group 1: WinUI 3 Flyouts, Performance, Power & Rescue (5x2 = 10 tiles)
+    {L"Wi-Fi Flyout",             "flyout-net",      L"ms-availablenetworks:",
+     L"WinUI 3 Fluent popup above the taskbar clock for quick Wi-Fi connecting/disconnecting.\nHotkey: Ctrl+Alt+N", 1, FluentIcon::Wifi},
+    {L"Quick Settings",           "flyout-controls", L"ms-actioncenter:",
+     L"WinUI 3 Quick Settings tiles, interactive Volume & Brightness sliders, Night Light toggle, and Notification cards.\nHotkey: Ctrl+Alt+A", 1, FluentIcon::Sliders},
+    {L"Project Display",          "flyout-project",  L"ms-projection:",
+     L"WinUI 3 flyout to switch PC screen only, Duplicate, Extend, or Second screen only (keys 1-4).\nHotkey: Ctrl+Alt+P", 1, FluentIcon::Project},
+    {L"ScreenClip Tool",          "flyout-clip",     L"ms-screenclip:",
+     L"Drag any region to copy + open native GDI Annotator (Pen, Highlight, Arrow, Box, Redact, Undo, PNG/BMP).\nHotkey: Ctrl+Alt+S", 1, FluentIcon::ScreenClip},
+    {L"Perf, DNS & GPU",          "perf",            L"ms-settings:network",
+     L"1-click DNS Quick-Switcher (Cloudflare/Quad9/Google/AdGuard), Nagle TCP tweaks, MPO/GameDVR/Mouse/HAGS latency tweaks.", 1, FluentIcon::Perf},
     {L"Clipboard History",        "clipboard",       L"ms-settings:clipboard",
-     L"Searchable multi-item clipboard history with Pin/Unpin and instant paste into your previous window.\nHotkey: Ctrl+Alt+V", 1},
+     L"WinUI 3 searchable multi-item clipboard history with Pin/Unpin and instant paste.\nHotkey: Ctrl+Alt+V", 1, FluentIcon::Clipboard},
     {L"Virtual Desktops",         "desktops",        L"ms-taskswitcher:",
-     L"Instant Win32 window & Virtual Desktop switcher replacing the UWP Task View overlay.\nHotkey: Ctrl+Alt+T", 1},
-    {L"Emoji && Symbols",         "flyout-emoji",    L"ms-inputapp:",
-     L"Search and insert emojis, arrows, math symbols, and currency signs into any app.\nHotkey: Ctrl+Alt+E", 1},
-    {L"Power && SMART",           "power",           L"ms-settings:powersleep",
-     L"Power Plan switcher, Ultimate Performance unlocker, USB Selective Suspend, Hibernate toggle & SMART Drive Health inspector.", 1},
-    {L"Rescue && Snapshots",      "rescue",          L"ms-settings:troubleshoot",
-     L"1-click Icon/Thumb Cache rebuild, Print Spooler reset, Temp/Shader cleaner, SFC/DISM, Restore Point & .w32b Snapshot Rollback History.", 1},
+     L"WinUI 3 instant window & Virtual Desktop switcher replacing the UWP Task View overlay.\nHotkey: Ctrl+Alt+T", 1, FluentIcon::Desktops},
+    {L"Emoji & Symbols",          "flyout-emoji",    L"ms-inputapp:",
+     L"WinUI 3 glyph grid to search and insert emojis, arrows, math symbols, and currency signs.\nHotkey: Ctrl+Alt+E", 1, FluentIcon::Emoji},
+    {L"Power & SMART",            "power",           L"ms-settings:powersleep",
+     L"Power Plan switcher, Ultimate Performance unlocker, USB Selective Suspend, Hibernate toggle & SMART Drive Health inspector.", 1, FluentIcon::Power},
+    {L"Rescue & Snapshots",       "rescue",          L"ms-settings:troubleshoot",
+     L"1-click Icon/Thumb Cache rebuild, Print Spooler reset, Temp/Shader cleaner, SFC/DISM, Restore Point & .w32b Snapshot Rollback History.", 1, FluentIcon::Rescue},
 
     // Group 2: Classic Built-in Apps & Power Tools (5x2 = 10 tiles)
     {L"Windows Defender",         "defender",        L"ms-windows-defender:",
-     L"View Defender real-time status & signatures via WMI, and run Quick Scans, Full Scans, or updates.\nReplaces: ms-windows-defender:", 2},
-    {L"Clock && Timer",           "clock",           L"ms-clock:",
-     L"Stopwatch with laps, Countdown Timer with alert sound, and Local/UTC/World Clock.\nReplaces: ms-clock:", 2},
-    {L"Package Store (winget)",   "store",           L"ms-windows-store:",
-     L"Search, install, list, and upgrade Windows software via winget without Microsoft Store.\nReplaces: ms-windows-store:", 2},
-    {L"Native Photo Viewer",      "photos",          L"ms-photos:",
-     L"Instant image viewer for PNG, JPG, BMP, GIF, TIFF, WebP with zoom, fit, and 90-degree rotate.\nReplaces: ms-photos:", 2},
-    {L"Disk Space Analyzer",      "diskspace",       L"ms-settings:storagesense",
-     L"Mini WinDirStat pure-GDI folder & file size analyzer with proportional usage bar and Recycle Bin cleanup.\nReplaces: ms-settings:storagesense", 2},
+     L"View Defender real-time status & signatures via WMI, and run Quick Scans, Full Scans, or updates.\nReplaces: ms-windows-defender:", 2, FluentIcon::Defender},
+    {L"Clock & Timer",            "clock",           L"ms-clock:",
+     L"Stopwatch with laps, Countdown Timer with alert sound, and Local/UTC/World Clock.\nReplaces: ms-clock:", 2, FluentIcon::Clock},
+    {L"Package Store",            "store",           L"ms-windows-store:",
+     L"Search, install, list, and upgrade Windows software via winget without Microsoft Store.\nReplaces: ms-windows-store:", 2, FluentIcon::Store},
+    {L"Photo Viewer",             "photos",          L"ms-photos:",
+     L"Instant image viewer for PNG, JPG, BMP, GIF, TIFF, WebP with zoom, fit, and 90-degree rotate.\nReplaces: ms-photos:", 2, FluentIcon::Photos},
+    {L"Disk Analyzer",            "diskspace",       L"ms-settings:storagesense",
+     L"Mini WinDirStat pure-GDI folder & file size analyzer with proportional usage bar and Recycle Bin cleanup.\nReplaces: ms-settings:storagesense", 2, FluentIcon::DiskSpace},
     {L"Safe MFT Search",          "search",          L"search-ms:",
-     L"Fast local file & NTFS MFT search that strictly blocks dangerous remote SMB/UNC search-ms: links.\nReplaces: search-ms:", 2},
-    {L"Sound Recorder (WAV)",     "recorder",        L"ms-soundrecorder:",
-     L"Pure Win32 44.1 kHz 16-bit PCM WAV microphone recorder with live VU bar & playback.\nReplaces: ms-soundrecorder:", 2},
+     L"Fast local file & NTFS MFT search that strictly blocks dangerous remote SMB/UNC search-ms: links.\nReplaces: search-ms:", 2, FluentIcon::Search},
+    {L"Sound Recorder",           "recorder",        L"ms-soundrecorder:",
+     L"Pure Win32 44.1 kHz 16-bit PCM WAV microphone recorder with live VU bar & playback.\nReplaces: ms-soundrecorder:", 2, FluentIcon::Recorder},
     {L"Webcam Snapshot",          "camera",          L"ms-camera:",
-     L"Pure Win32 avicap32 webcam live preview and instant BMP photo capture (XP SP3 to Win11).\nReplaces: ms-camera:", 2},
-    {L"Context && Accounts",      "contextmenu",     L"ms-settings:accounts",
-     L"Right-Click Context Menu Manager (CMD Here, Copy Path, SHA-256, Take Ownership, Shell Extensions) & Local User Accounts (works on Home!).", 2},
-    {L"Classic Control Panel",    "__cpl__",         L"control.exe",
-     L"Opens the classic Windows Control Panel directly (control.exe).", 2},
+     L"Pure Win32 avicap32 webcam live preview and instant BMP photo capture (XP SP3 to Win11).\nReplaces: ms-camera:", 2, FluentIcon::Camera},
+    {L"Context & Users",          "contextmenu",     L"ms-settings:accounts",
+     L"Right-Click Context Menu Manager (CMD Here, Copy Path, SHA-256, Take Ownership, Shell Extensions) & Local User Accounts (works on Home!).", 2, FluentIcon::Users},
+    {L"Control Panel",            "__cpl__",         L"control.exe",
+     L"Opens the classic Windows Control Panel directly (control.exe).", 2, FluentIcon::ControlPanel},
 };
 
 struct HubState {
     HINSTANCE hInst = nullptr;
     int force_mode = -1; // -1 = config, 1 = simple, 0 = advanced
     bool simple_mode = true;
+    int active_tab = 0;  // 0 = Launchpad, 1 = Routes, 2 = Setup
 
     HWND tip = nullptr;
-    HWND tab = nullptr;
     HWND status = nullptr;
     HWND btn_mode_toggle = nullptr;
     HWND btn_qhelp = nullptr;
-    HWND lbl_hdr_title = nullptr;
-    HWND lbl_hdr_sub = nullptr;
+    HWND nav_btns[3] = {};
 
     HICON app_icon_big = nullptr;
-    HFONT title_font = nullptr;
-    HFONT card_title_font = nullptr;
-    HFONT card_sub_font = nullptr;
-    HFONT badge_font = nullptr;
     HBRUSH header_brush = nullptr;
 
     std::vector<HWND> adv_hdr_ctrls;
@@ -405,13 +407,21 @@ struct HubState {
     UserConfig cfg;
 
     ~HubState() {
-        if (title_font) DeleteObject(title_font);
-        if (card_title_font) DeleteObject(card_title_font);
-        if (card_sub_font) DeleteObject(card_sub_font);
-        if (badge_font) DeleteObject(badge_font);
         if (header_brush) DeleteObject(header_brush);
     }
 };
+
+constexpr int kHubW = 1004;
+constexpr int kHubH = 708;
+
+// Section card bounding boxes in Advanced Mode Tab 0
+constexpr RECT kAdvNavStrip = {16, 80, 976, 120};
+constexpr RECT kAdvGrpRects[3] = {
+    {16, 130, 976, 290},
+    {16, 300, 976, 460},
+    {16, 470, 976, 630}
+};
+constexpr RECT kSimpleActionStrip = {20, 494, 968, 594};
 
 void update_view_visibility(HubState* st, HWND hwnd) {
     auto toggle = [](const std::vector<HWND>& v, bool show) {
@@ -419,37 +429,36 @@ void update_view_visibility(HubState* st, HWND hwnd) {
     };
 
     if (st->simple_mode) {
-        ShowWindow(st->tab, SW_HIDE);
+        for (int i = 0; i < 3; ++i) ShowWindow(st->nav_btns[i], SW_HIDE);
         toggle(st->tab0_ctrls, false);
         toggle(st->tab1_ctrls, false);
         toggle(st->tab2_ctrls, false);
         toggle(st->adv_hdr_ctrls, false);
         toggle(st->simple_ctrls, true);
-        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v3.1");
-        if (st->lbl_hdr_sub)   SetWindowTextW(st->lbl_hdr_sub, L"Modern Fluent Win32 controls — 100% pure C++ & reversible.");
-        if (st->btn_qhelp)       SetWindowPos(st->btn_qhelp, nullptr, 744, 19, 76, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+
+        if (st->btn_qhelp)       SetWindowPos(st->btn_qhelp, nullptr, 742, 19, 76, 32, SWP_NOZORDER | SWP_NOACTIVATE);
         if (st->btn_mode_toggle) {
-            SetWindowPos(st->btn_mode_toggle, nullptr, 828, 19, 138, 32, SWP_NOZORDER | SWP_NOACTIVATE);
-            SetWindowTextW(st->btn_mode_toggle, L"Advanced Mode >>");
+            SetWindowPos(st->btn_mode_toggle, nullptr, 826, 19, 148, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowTextW(st->btn_mode_toggle, L"Advanced Mode  \u203A");
         }
         SendMessageW(st->status, SB_SETTEXTW, 0,
-                     reinterpret_cast<LPARAM>(L"Simple Mode (Beginner Friendly) — Hover any card for tips, or click 'Advanced Mode >>' for all 30 tools."));
+                     reinterpret_cast<LPARAM>(L"Simple Mode (Beginner Friendly) \u2014 Hover any card for tips, or open Advanced Mode for all 30 tools."));
     } else {
         toggle(st->simple_ctrls, false);
         toggle(st->adv_hdr_ctrls, true);
-        ShowWindow(st->tab, SW_SHOW);
-        int idx = TabCtrl_GetCurSel(st->tab);
-        if (idx < 0) idx = 0;
-        toggle(st->tab0_ctrls, idx == 0);
-        toggle(st->tab1_ctrls, idx == 1);
-        toggle(st->tab2_ctrls, idx == 2);
-        if (st->lbl_hdr_title) SetWindowTextW(st->lbl_hdr_title, L"Win32Bridge v3.1 — Control Center");
-        if (st->lbl_hdr_sub)   SetWindowTextW(st->lbl_hdr_sub, L"All 30 Win32 tools, WinUI 3 Fluent flyouts, 175+ ms-* routes & .w32b profiles.");
-        if (st->btn_mode_toggle) {
-            SetWindowPos(st->btn_mode_toggle, nullptr, 496, 19, 108, 32, SWP_NOZORDER | SWP_NOACTIVATE);
-            SetWindowTextW(st->btn_mode_toggle, L"Simple Mode");
+        for (int i = 0; i < 3; ++i) {
+            ShowWindow(st->nav_btns[i], SW_SHOW);
+            InvalidateRect(st->nav_btns[i], nullptr, FALSE);
         }
-        if (st->btn_qhelp) SetWindowPos(st->btn_qhelp, nullptr, 908, 19, 58, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        toggle(st->tab0_ctrls, st->active_tab == 0);
+        toggle(st->tab1_ctrls, st->active_tab == 1);
+        toggle(st->tab2_ctrls, st->active_tab == 2);
+
+        if (st->btn_mode_toggle) {
+            SetWindowPos(st->btn_mode_toggle, nullptr, 496, 19, 112, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowTextW(st->btn_mode_toggle, L"\u2039  Simple Mode");
+        }
+        if (st->btn_qhelp) SetWindowPos(st->btn_qhelp, nullptr, 916, 19, 58, 32, SWP_NOZORDER | SWP_NOACTIVATE);
     }
     InvalidateRect(hwnd, nullptr, TRUE);
 }
@@ -509,7 +518,7 @@ void populate_registry_status(HubState* st) {
     }
     if (!st->simple_mode) {
         std::wstring msg = std::to_wstring(active) + L" / " + std::to_wstring(items.size()) +
-                           L" ms-* schemes routed via Win32Bridge. Hover any button for beginner tips.";
+                           L" ms-* schemes routed via Win32Bridge. Hover any tool for plain-English tips.";
         SendMessageW(st->status, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(msg.c_str()));
     }
 }
@@ -590,35 +599,40 @@ void edit_selected_route_override(HubState* st, HWND hwnd) {
 
 void show_beginner_guide(HWND hwnd) {
     MessageBoxW(hwnd,
-        L"Welcome to Win32Bridge v3.1.0!\n\n"
+        L"Welcome to Win32Bridge v3.2.0!\n\n"
         L"SIMPLE MODE vs ADVANCED MODE:\n"
-        L"- Simple Mode shows only the 6 everyday essentials — clean, safe, and clutter-free.\n"
+        L"- Simple Mode shows 6 spacious, icon-badged essentials — clean, safe, and clutter-free.\n"
         L"- All 7 taskbar flyouts (Quick Settings, Wi-Fi, Projection, Clipboard, Emoji, Desktops & ScreenClip) feature a pure-C++ WinUI 3 Fluent UI with zero UWP/XAML overhead.\n"
-        L"- Click 'Advanced Mode >>' anytime to unlock all 30 classic tools, 175+ ms-* routes, custom overrides, Theme Engine, and portable .w32b profiles.\n\n"
-        L"WI-FI TIP ON WINDOWS 11 24H2+:\n"
-        L"If Wi-Fi networks don't appear, open 'Wi-Fi & Internet' and click 'Fix Win11 Wi-Fi Scan'.\n\n"
-        L"100% REVERSIBLE: Restore Windows defaults anytime from Advanced Mode -> Tab 3.",
-        L"Win32Bridge v3.1.0 — Beginner Guide", MB_OK | MB_ICONINFORMATION);
+        L"- Open 'Remove UWP & Bloat' to disable bloat OR safely remove ALL removable UWP apps (with automatic backup & 1-click Restore/Re-register).\n"
+        L"- Click 'Advanced Mode' anytime to unlock all 30 icon-badged tools, 175+ ms-* routes, custom overrides, Theme Engine, and portable .w32b profiles.\n\n"
+        L"100% REVERSIBLE: Restore Windows defaults anytime from Advanced Mode -> Setup & Snapshots.",
+        L"Win32Bridge v3.2.0 — Beginner Guide", MB_OK | MB_ICONINFORMATION);
 }
 
-void draw_simple_card(const DRAWITEMSTRUCT* dis, HubState* st, const SimpleCard& card) {
+static COLORREF tint_with_white(COLORREF c, int white_pct) {
+    int r = (GetRValue(c) * (100 - white_pct) + 255 * white_pct) / 100;
+    int g = (GetGValue(c) * (100 - white_pct) + 255 * white_pct) / 100;
+    int b = (GetBValue(c) * (100 - white_pct) + 255 * white_pct) / 100;
+    return RGB(std::min(255, r), std::min(255, g), std::min(255, b));
+}
+
+void draw_simple_card(const DRAWITEMSTRUCT* dis, const SimpleCard& card) {
     HDC dc = dis->hDC;
     RECT r = dis->rcItem;
     bool pressed = (dis->itemState & ODS_SELECTED) != 0;
     bool focused = (dis->itemState & ODS_FOCUS) != 0;
 
-    // Clear outer corners to Mica-light canvas
     FillRect(dc, &r, get_canvas_brush());
 
     RECT cr = r;
     InflateRect(&cr, -2, -2);
     if (pressed) OffsetRect(&cr, 0, 1);
 
-    // Subtle WinUI 3 elevation card shadow
+    // Soft elevated card shadow
     RECT sh = cr;
     OffsetRect(&sh, 0, 2);
-    HBRUSH sh_br = CreateSolidBrush(RGB(220, 227, 238));
-    HPEN sh_pen = CreatePen(PS_SOLID, 1, RGB(220, 227, 238));
+    HBRUSH sh_br = CreateSolidBrush(RGB(220, 226, 236));
+    HPEN sh_pen = CreatePen(PS_SOLID, 1, RGB(220, 226, 236));
     HGDIOBJ old_br = SelectObject(dc, sh_br);
     HGDIOBJ old_pen = SelectObject(dc, sh_pen);
     RoundRect(dc, sh.left, sh.top, sh.right, sh.bottom, 14, 14);
@@ -627,10 +641,10 @@ void draw_simple_card(const DRAWITEMSTRUCT* dis, HubState* st, const SimpleCard&
     DeleteObject(sh_br);
     DeleteObject(sh_pen);
 
-    // Pure-white elevated WinUI 3 rounded card + crisp hairline border
-    COLORREF bg = pressed ? RGB(242, 246, 252) : card.bg;
+    // Pure-white WinUI 3 elevated card
+    COLORREF bg = pressed ? RGB(244, 247, 252) : kColSurface;
     HBRUSH fill_br = CreateSolidBrush(bg);
-    HPEN border_pen = CreatePen(PS_SOLID, focused ? 2 : 1, focused ? card.accent : card.border);
+    HPEN border_pen = CreatePen(PS_SOLID, focused ? 2 : 1, focused ? card.accent : kColBorder);
     old_br = SelectObject(dc, fill_br);
     old_pen = SelectObject(dc, border_pen);
     RoundRect(dc, cr.left, cr.top, cr.right, cr.bottom, 14, 14);
@@ -639,60 +653,189 @@ void draw_simple_card(const DRAWITEMSTRUCT* dis, HubState* st, const SimpleCard&
     DeleteObject(fill_br);
     DeleteObject(border_pen);
 
-    // Sleek WinUI 3 bottom elevation hairline
+    // Subtle bottom elevation hairline
     if (!pressed) {
         HPEN bp = CreatePen(PS_SOLID, 1, RGB(196, 206, 220));
         HGDIOBJ obp = SelectObject(dc, bp);
-        MoveToEx(dc, cr.left + 8, cr.bottom - 1, nullptr);
-        LineTo(dc, cr.right - 8, cr.bottom - 1);
+        MoveToEx(dc, cr.left + 10, cr.bottom - 1, nullptr);
+        LineTo(dc, cr.right - 10, cr.bottom - 1);
         SelectObject(dc, obp);
         DeleteObject(bp);
     }
 
-    // Sleek rounded top accent pill stripe
-    HBRUSH acc_br = CreateSolidBrush(card.accent);
-    HPEN acc_pen = CreatePen(PS_SOLID, 1, card.accent);
-    old_br = SelectObject(dc, acc_br);
-    old_pen = SelectObject(dc, acc_pen);
-    RoundRect(dc, cr.left + 14, cr.top + 1, cr.right - 14, cr.top + 5, 4, 4);
+    // 44x44 Tinted Squircle Icon Badge (top-left)
+    RECT ibox = {cr.left + 18, cr.top + 16, cr.left + 62, cr.top + 60};
+    draw_fluent_icon_badge(dc, ibox, card.icon, card.accent, 12);
 
-    // Sleek category badge pill
-    RECT badge_r = {cr.left + 16, cr.top + 18, cr.left + 84, cr.top + 40};
-    RoundRect(dc, badge_r.left, badge_r.top, badge_r.right, badge_r.bottom, 8, 8);
+    // Sleek soft-tinted category tag pill (top-right)
+    RECT tag_r = {cr.right - 90, cr.top + 18, cr.right - 16, cr.top + 38};
+    HBRUSH tbr = CreateSolidBrush(tint_with_white(card.accent, 88));
+    HPEN tpen = CreatePen(PS_SOLID, 1, tint_with_white(card.accent, 74));
+    old_br = SelectObject(dc, tbr);
+    old_pen = SelectObject(dc, tpen);
+    RoundRect(dc, tag_r.left, tag_r.top, tag_r.right, tag_r.bottom, 10, 10);
     SelectObject(dc, old_br);
     SelectObject(dc, old_pen);
-    DeleteObject(acc_pen);
-    DeleteObject(acc_br);
+    DeleteObject(tbr);
+    DeleteObject(tpen);
 
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(255, 255, 255));
-    HGDIOBJ old_f = SelectObject(dc, st->badge_font);
-    DrawTextW(dc, card.badge, -1, &badge_r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SetTextColor(dc, card.accent);
+    HGDIOBJ old_f = SelectObject(dc, get_fluent_font(10, FW_BOLD));
+    DrawTextW(dc, card.tag, -1, &tag_r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-    // Bold executive title
-    RECT tr = {cr.left + 16, cr.top + 52, cr.right - 12, cr.top + 80};
+    // Executive Card Title
+    RECT tr = {cr.left + 18, cr.top + 70, cr.right - 16, cr.top + 96};
     SetTextColor(dc, kColTextPrimary);
-    SelectObject(dc, st->card_title_font);
-    DrawTextW(dc, card.title, -1, &tr, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, get_fluent_font(16, FW_SEMIBOLD));
+    DrawTextW(dc, card.title, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
-    // Crisp muted 2-line description
-    RECT sr = {cr.left + 16, cr.top + 82, cr.right - 12, cr.bottom - 12};
+    // Muted 2-line description
+    RECT sr = {cr.left + 18, cr.top + 98, cr.right - 16, cr.bottom - 26};
     SetTextColor(dc, kColTextMuted);
-    SelectObject(dc, st->card_sub_font);
+    SelectObject(dc, get_fluent_font(12, FW_NORMAL));
     DrawTextW(dc, card.subtitle, -1, &sr, DT_LEFT | DT_WORDBREAK | DT_NOPREFIX);
+
+    // Subtle "Open >" action hint bottom-right
+    RECT open_r = {cr.right - 84, cr.bottom - 26, cr.right - 16, cr.bottom - 8};
+    SetTextColor(dc, card.accent);
+    SelectObject(dc, get_fluent_font(11, FW_SEMIBOLD));
+    DrawTextW(dc, L"Open  \u203A", -1, &open_r, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
     SelectObject(dc, old_f);
 }
 
-void draw_simple_pill(const DRAWITEMSTRUCT* dis, HubState*, const SimpleActionPill& pill) {
+void draw_simple_pill(const DRAWITEMSTRUCT* dis, const SimpleActionPill& pill) {
     HDC dc = dis->hDC;
     RECT r = dis->rcItem;
-    FillRect(dc, &r, get_canvas_brush());
+    bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+    bool focused = (dis->itemState & ODS_FOCUS) != 0;
+
+    // Sits inside white action strip
+    FillRect(dc, &r, get_surface_brush());
     RECT cr = r;
     InflateRect(&cr, -1, -1);
-    DRAWITEMSTRUCT adj = *dis;
-    adj.rcItem = cr;
-    draw_pro_button(&adj, pill.fill, pill.fill, pill.text_col, 10, get_ui_bold_font());
+    if (pressed) OffsetRect(&cr, 0, 1);
+
+    COLORREF fill = pill.fill;
+    if (pressed) {
+        fill = RGB(std::max(0, static_cast<int>(GetRValue(fill)) - 14),
+                   std::max(0, static_cast<int>(GetGValue(fill)) - 14),
+                   std::max(0, static_cast<int>(GetBValue(fill)) - 14));
+    }
+
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, focused ? 2 : 1, focused ? RGB(20, 32, 54) : fill);
+    HGDIOBJ ob = SelectObject(dc, br);
+    HGDIOBJ op = SelectObject(dc, pen);
+    RoundRect(dc, cr.left, cr.top, cr.right, cr.bottom, 10, 10);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(br);
+    DeleteObject(pen);
+
+    // Draw crisp white vector icon on left of label
+    RECT ibox = {cr.left + 16, cr.top + 9, cr.left + 44, cr.bottom - 9};
+    draw_fluent_icon(dc, ibox, pill.icon, pill.text_col, 2);
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, pill.text_col);
+    HGDIOBJ of = SelectObject(dc, get_fluent_font(13, FW_SEMIBOLD));
+    RECT tr = {cr.left + 48, cr.top, cr.right - 14, cr.bottom};
+    DrawTextW(dc, pill.label, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, of);
+}
+
+void draw_adv_icon_tile(const DRAWITEMSTRUCT* dis, const LaunchTile& tile, COLORREF accent) {
+    HDC dc = dis->hDC;
+    RECT r = dis->rcItem;
+    bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+    bool focused = (dis->itemState & ODS_FOCUS) != 0;
+
+    // Tile sits inside white elevated section card
+    FillRect(dc, &r, get_surface_brush());
+
+    RECT cr = r;
+    if (pressed) OffsetRect(&cr, 0, 1);
+
+    COLORREF fill = pressed ? RGB(236, 241, 249) : RGB(249, 250, 253);
+    COLORREF bdr  = focused ? accent : RGB(224, 230, 239);
+
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, focused ? 2 : 1, bdr);
+    HGDIOBJ ob = SelectObject(dc, br);
+    HGDIOBJ op = SelectObject(dc, pen);
+    RoundRect(dc, cr.left, cr.top, cr.right, cr.bottom, 10, 10);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(br);
+    DeleteObject(pen);
+
+    // Subtle bottom bevel
+    if (!pressed) {
+        HPEN bp = CreatePen(PS_SOLID, 1, RGB(206, 214, 226));
+        HGDIOBJ obp = SelectObject(dc, bp);
+        MoveToEx(dc, cr.left + 6, cr.bottom - 1, nullptr);
+        LineTo(dc, cr.right - 6, cr.bottom - 1);
+        SelectObject(dc, obp);
+        DeleteObject(bp);
+    }
+
+    // 32x32 Tinted Squircle Vector Icon Badge on left
+    RECT ibox = {cr.left + 9, cr.top + 10, cr.left + 41, cr.bottom - 10};
+    draw_fluent_icon_badge(dc, ibox, tile.icon, accent, 8);
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, kColTextPrimary);
+    HGDIOBJ of = SelectObject(dc, get_fluent_font(12, FW_MEDIUM));
+    RECT tr = {cr.left + 49, cr.top + 2, cr.right - 8, cr.bottom - 2};
+    DrawTextW(dc, tile.label, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    SelectObject(dc, of);
+}
+
+void draw_nav_tab_pill(const DRAWITEMSTRUCT* dis, bool active, FluentIcon icon, const wchar_t* label) {
+    HDC dc = dis->hDC;
+    RECT r = dis->rcItem;
+    bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+
+    FillRect(dc, &r, get_surface_brush());
+    RECT cr = r;
+    InflateRect(&cr, -2, -2);
+
+    COLORREF fill = active ? RGB(236, 244, 254) : (pressed ? RGB(242, 245, 250) : kColSurface);
+    COLORREF bdr  = active ? RGB(194, 220, 248) : kColSurface;
+    HBRUSH br = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, bdr);
+    HGDIOBJ ob = SelectObject(dc, br);
+    HGDIOBJ op = SelectObject(dc, pen);
+    RoundRect(dc, cr.left, cr.top, cr.right, cr.bottom, 8, 8);
+    SelectObject(dc, ob);
+    SelectObject(dc, op);
+    DeleteObject(br);
+    DeleteObject(pen);
+
+    if (active) {
+        HBRUSH abr = CreateSolidBrush(RGB(0, 103, 192));
+        HPEN ap = CreatePen(PS_SOLID, 1, RGB(0, 103, 192));
+        HGDIOBJ ob2 = SelectObject(dc, abr);
+        HGDIOBJ op2 = SelectObject(dc, ap);
+        RoundRect(dc, cr.left + 22, cr.bottom - 3, cr.right - 22, cr.bottom, 3, 3);
+        SelectObject(dc, ob2);
+        SelectObject(dc, op2);
+        DeleteObject(abr);
+        DeleteObject(ap);
+    }
+
+    COLORREF col = active ? RGB(0, 103, 192) : kColTextMuted;
+    RECT ibox = {cr.left + 16, cr.top + 6, cr.left + 38, cr.bottom - 6};
+    draw_fluent_icon(dc, ibox, icon, col, 2);
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, active ? RGB(0, 86, 168) : kColTextPrimary);
+    HGDIOBJ of = SelectObject(dc, get_fluent_font(13, active ? FW_SEMIBOLD : FW_MEDIUM));
+    RECT tr = {cr.left + 44, cr.top, cr.right - 10, cr.bottom - 2};
+    DrawTextW(dc, label, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    SelectObject(dc, of);
 }
 
 LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -710,50 +853,29 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             st->tip = create_tooltip(st->hInst, hwnd);
             st->header_brush = CreateSolidBrush(kColNavy);
 
-            st->title_font = CreateFontW(-19, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-                                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                         CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-            st->card_title_font = CreateFontW(-15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-                                              DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                              CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-            st->card_sub_font = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-                                            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                            CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-            st->badge_font = CreateFontW(-11, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-                                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                         CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-
-            // --- Modern Fluent Header Banner with Embedded Icon & Slate/Cobalt Pill Buttons ---
-            HWND lbl_title = CreateWindowExW(0, L"STATIC", L"Win32Bridge v3.1",
-                WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP | SS_NOPREFIX, 72, 12, 418, 26, hwnd, nullptr, st->hInst, nullptr);
-            HWND lbl_sub = CreateWindowExW(0, L"STATIC",
-                L"Modern Fluent Win32 controls — 100% pure C++ & reversible.",
-                WS_CHILD | WS_VISIBLE | SS_LEFTNOWORDWRAP | SS_NOPREFIX, 72, 40, 418, 20, hwnd, nullptr, st->hInst, nullptr);
-            st->lbl_hdr_title = lbl_title;
-            st->lbl_hdr_sub   = lbl_sub;
-
-            st->btn_mode_toggle = CreateWindowExW(0, L"BUTTON", L"Advanced Mode >>",
-                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 828, 19, 138, 32,
+            // --- Header Bar Buttons ---
+            st->btn_mode_toggle = CreateWindowExW(0, L"BUTTON", L"Advanced Mode  \u203A",
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 826, 19, 148, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_MODE_TOGGLE), st->hInst, nullptr);
             HWND btn_qenable = CreateWindowExW(0, L"BUTTON", L"Quick Enable",
-                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 610, 19, 92, 32,
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 614, 19, 94, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_QUICK_ENABLE), st->hInst, nullptr);
             HWND btn_qtray = CreateWindowExW(0, L"BUTTON", L"Start Tray",
-                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 708, 19, 76, 32,
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 714, 19, 78, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_START_TRAY), st->hInst, nullptr);
             HWND btn_qshells = CreateWindowExW(0, L"BUTTON", L"Shells",
-                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 790, 19, 58, 32,
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 798, 19, 58, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_SHELLS), st->hInst, nullptr);
             HWND btn_quwp = CreateWindowExW(0, L"BUTTON", L"UWP",
-                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 854, 19, 48, 32,
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 862, 19, 48, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_UWP_MGR), st->hInst, nullptr);
             st->btn_qhelp = CreateWindowExW(0, L"BUTTON", L"Guide?",
-                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 744, 19, 76, 32,
+                WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | WS_TABSTOP, 742, 19, 76, 32,
                 hwnd, reinterpret_cast<HMENU>(ID_HDR_BEGINNER_HELP), st->hInst, nullptr);
             st->adv_hdr_ctrls = {btn_qenable, btn_qtray, btn_qshells, btn_quwp};
 
             add_tooltip(st->tip, hwnd, st->btn_mode_toggle,
-                L"Switch anytime between Simple Mode (6 everyday tools) and Advanced Mode (all 30 tools, 175+ routes, overrides & profiles).");
+                L"Switch anytime between Simple Mode (6 everyday tools) and Advanced Mode (all 30 icon tools, 175+ routes, overrides & profiles).");
             add_tooltip(st->tip, hwnd, btn_qenable,
                 L"One-click setup: registers Win32Bridge for ms-settings:, taskbar flyouts, and inbox apps (current user only).");
             add_tooltip(st->tip, hwnd, btn_qtray,
@@ -761,106 +883,75 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             add_tooltip(st->tip, hwnd, btn_qshells,
                 L"Multi-Shell Companion Bridge supporting Open-Shell, ExplorerPatcher, StartAllBack, Start11, RetroBar, Windhawk, Cairo, Blackbox, LiteStep, or Custom .exe.");
             add_tooltip(st->tip, hwnd, btn_quwp,
-                L"Rename (.w32b_disabled), Disable, Remove, or 1-click Restore all 42 Windows UWP components.");
+                L"Disable bloat, Rename (.w32b_disabled), Remove ALL removable UWP apps, or 1-click Restore.");
             add_tooltip(st->tip, hwnd, st->btn_qhelp,
                 L"Plain-English Beginner Guide, Wi-Fi Win11 tip, and global hotkey cheat sheet.");
 
             // ================================================================
-            // SIMPLE MODE VIEW (6 Spacious Everyday Cards + 2 Primary Actions)
+            // SIMPLE MODE VIEW (6 Spacious Icon-Badged Fluent Cards + Action Bar)
             // ================================================================
-            HWND s_intro = CreateWindowExW(0, L"STATIC",
-                L"What would you like to manage?",
-                WS_CHILD | SS_NOPREFIX, 20, 86, 940, 22, hwnd, nullptr, st->hInst, nullptr);
-            st->simple_ctrls.push_back(s_intro);
-
             const int sc_count = static_cast<int>(sizeof(kSimpleCards) / sizeof(kSimpleCards[0]));
             for (int i = 0; i < sc_count; ++i) {
                 int r = i / 3;
                 int c = i % 3;
-                int x = 20 + c * 322;
-                int y = 118 + r * 184;
+                int x = 20 + c * 320;
+                int y = 114 + r * 184;
                 HWND card_btn = CreateWindowExW(0, L"BUTTON", kSimpleCards[i].title,
                     WS_CHILD | BS_OWNERDRAW | WS_TABSTOP,
-                    x, y, 304, 166,
+                    x, y, 308, 170,
                     hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_SIMPLE_CARD_BASE + i)),
                     st->hInst, nullptr);
                 add_tooltip(st->tip, hwnd, card_btn, kSimpleCards[i].tooltip);
                 st->simple_ctrls.push_back(card_btn);
             }
 
-            HWND s_qhdr = CreateWindowExW(0, L"STATIC",
-                L"Quick Setup:",
-                WS_CHILD | SS_NOPREFIX, 20, 488, 440, 22, hwnd, nullptr, st->hInst, nullptr);
-            st->simple_ctrls.push_back(s_qhdr);
-
             const int pill_count = static_cast<int>(sizeof(kSimplePills) / sizeof(kSimplePills[0]));
             for (int i = 0; i < pill_count; ++i) {
-                int x = 20 + i * 484;
+                int x = 34 + i * 468;
                 HWND pbtn = CreateWindowExW(0, L"BUTTON", kSimplePills[i].label,
                     WS_CHILD | BS_OWNERDRAW | WS_TABSTOP,
-                    x, 516, 464, 46,
+                    x, 514, 452, 46,
                     hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kSimplePills[i].ctrl_id)),
                     st->hInst, nullptr);
                 add_tooltip(st->tip, hwnd, pbtn, kSimplePills[i].tooltip);
                 st->simple_ctrls.push_back(pbtn);
             }
 
-            HWND s_tipbox = CreateWindowExW(0, L"STATIC",
-                L"Everything is 100% safe & reversible with automatic rollback snapshots. Switch to Advanced Mode anytime for all 30 tools.",
-                WS_CHILD | SS_NOPREFIX, 20, 578, 944, 24, hwnd, nullptr, st->hInst, nullptr);
-            st->simple_ctrls.push_back(s_tipbox);
-
             // ================================================================
-            // ADVANCED MODE VIEW (3 Tabs: 30 Flat-Modern Tiles, 175+ Routes, Setup)
+            // ADVANCED MODE VIEW (Modern Fluent Segmented Nav + Elevated Cards)
             // ================================================================
-            st->tab = CreateWindowExW(0, WC_TABCONTROLW, L"",
-                WS_CHILD | WS_CLIPSIBLINGS,
-                12, 78, 952, 544, hwnd, reinterpret_cast<HMENU>(ID_TAB), st->hInst, nullptr);
-            TCITEMW ti = {};
-            ti.mask = TCIF_TEXT;
-            ti.pszText = const_cast<wchar_t*>(L"1. Launchpad (30 Classic Tools)");
-            TabCtrl_InsertItem(st->tab, 0, &ti);
-            ti.pszText = const_cast<wchar_t*>(L"2. All ms-* Routes && Custom Overrides");
-            TabCtrl_InsertItem(st->tab, 1, &ti);
-            ti.pszText = const_cast<wchar_t*>(L"3. Setup, Theme, Snapshots && .w32b Profiles");
-            TabCtrl_InsertItem(st->tab, 2, &ti);
+            st->nav_btns[0] = CreateWindowExW(0, L"BUTTON", L"Launchpad  (30 Tools)",
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 22, 83, 250, 34,
+                hwnd, reinterpret_cast<HMENU>(ID_NAV_TAB0), st->hInst, nullptr);
+            st->nav_btns[1] = CreateWindowExW(0, L"BUTTON", L"Routes & Overrides  (175+)",
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 278, 83, 270, 34,
+                hwnd, reinterpret_cast<HMENU>(ID_NAV_TAB1), st->hInst, nullptr);
+            st->nav_btns[2] = CreateWindowExW(0, L"BUTTON", L"Setup, Theme & Snapshots",
+                WS_CHILD | BS_OWNERDRAW | WS_TABSTOP, 554, 83, 270, 34,
+                hwnd, reinterpret_cast<HMENU>(ID_NAV_TAB2), st->hInst, nullptr);
 
             st->status = CreateWindowExW(0, STATUSCLASSNAMEW,
-                L"Win32Bridge v3.1.0 — Ready.",
+                L"Win32Bridge v3.2.0 — Ready.",
                 WS_CHILD | WS_VISIBLE | SBARS_SIZEGRIP,
                 0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(ID_STATUS), st->hInst, nullptr);
 
-            // --- Tab 0: 30-Tile Flat-Modern Launchpad ---
-            HWND grp0 = CreateWindowExW(0, L"BUTTON", L"System, Settings, Tweaks && Multi-Shell  (Replaces Windows Settings app)",
-                WS_CHILD | BS_GROUPBOX, 26, 112, 924, 152, hwnd, nullptr, st->hInst, nullptr);
-            HWND grp1 = CreateWindowExW(0, L"BUTTON", L"Quick Popups, Performance, Power && Rescue  (Flyouts, DNS/GPU, SMART && Snapshots)",
-                WS_CHILD | BS_GROUPBOX, 26, 272, 924, 152, hwnd, nullptr, st->hInst, nullptr);
-            HWND grp2 = CreateWindowExW(0, L"BUTTON", L"Classic Built-in Apps && Power Tools  (Disk Space, Context Menu, Local Accounts && Inbox Apps)",
-                WS_CHILD | BS_GROUPBOX, 26, 432, 924, 152, hwnd, nullptr, st->hInst, nullptr);
-            st->tab0_ctrls.push_back(grp0);
-            st->tab0_ctrls.push_back(grp1);
-            st->tab0_ctrls.push_back(grp2);
-
+            // --- Tab 0: 30-Tile Vector-Icon Fluent Launchpad (inside 3 Elevated Cards) ---
             int g_counts[3] = {0, 0, 0};
-            const int g_top[3]  = {136, 296, 456};
-            const int g_cols[3] = {5, 5, 5};
-            const int g_bw[3]   = {170, 170, 170};
-            const int g_bh[3]   = {52, 52, 52};
-            const int g_gapx[3] = {10, 10, 10};
-            const int g_gapy[3] = {10, 10, 10};
+            const int g_top[3] = {166, 336, 506};
+            const int bw = 178, bh = 52, gapx = 10, gapy = 10;
 
             const int count = static_cast<int>(sizeof(kLaunchTiles) / sizeof(kLaunchTiles[0]));
             for (int i = 0; i < count; ++i) {
                 int g = kLaunchTiles[i].group_idx;
                 int idx_in_g = g_counts[g]++;
-                int r = idx_in_g / g_cols[g];
-                int c = idx_in_g % g_cols[g];
-                int x = 42 + c * (g_bw[g] + g_gapx[g]);
-                int y = g_top[g] + r * (g_bh[g] + g_gapy[g]);
+                int r = idx_in_g / 5;
+                int c = idx_in_g % 5;
+                int x = 30 + c * (bw + gapx);
+                int y = g_top[g] + r * (bh + gapy);
 
                 HWND btn = CreateWindowExW(0, L"BUTTON", kLaunchTiles[i].label,
                     WS_CHILD | BS_OWNERDRAW | WS_TABSTOP,
-                    x, y, g_bw[g], g_bh[g],
+                    x, y, bw, bh,
                     hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(ID_BTN_BASE + i)), st->hInst, nullptr);
                 add_tooltip(st->tip, hwnd, btn, kLaunchTiles[i].tooltip);
                 st->tab0_ctrls.push_back(btn);
@@ -868,26 +959,26 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
             // --- Tab 1: Routes Table + Custom Override Editor ---
             HWND flbl = CreateWindowExW(0, L"STATIC", L"Search ms-* URI or keyword:",
-                WS_CHILD, 28, 118, 175, 22, hwnd, nullptr, st->hInst, nullptr);
+                WS_CHILD, 24, 138, 178, 22, hwnd, nullptr, st->hInst, nullptr);
             st->route_filter = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
-                WS_CHILD | ES_AUTOHSCROLL, 206, 115, 434, 24,
+                WS_CHILD | ES_AUTOHSCROLL, 206, 135, 456, 26,
                 hwnd, reinterpret_cast<HMENU>(ID_ROUTE_FILTER), st->hInst, nullptr);
             HWND btn_ov = CreateWindowExW(0, L"BUTTON", L"Edit Override...",
-                WS_CHILD | BS_PUSHBUTTON, 648, 114, 140, 26,
+                WS_CHILD | BS_OWNERDRAW, 670, 133, 142, 30,
                 hwnd, reinterpret_cast<HMENU>(ID_ROUTE_OVERRIDE), st->hInst, nullptr);
             HWND btn_launch = CreateWindowExW(0, L"BUTTON", L"Test Launch URI",
-                WS_CHILD | BS_PUSHBUTTON, 796, 114, 150, 26,
+                WS_CHILD | BS_OWNERDRAW, 820, 133, 152, 30,
                 hwnd, reinterpret_cast<HMENU>(ID_ROUTE_LAUNCH), st->hInst, nullptr);
 
             st->route_list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-                28, 148, 918, 460, hwnd, reinterpret_cast<HMENU>(ID_ROUTE_LIST), st->hInst, nullptr);
+                16, 172, 960, 458, hwnd, reinterpret_cast<HMENU>(ID_ROUTE_LIST), st->hInst, nullptr);
             style_modern_listview(st->route_list, st->cfg.theme_mode == "classic");
-            lv_add_column(st->route_list, 0, L"URI Route", 250);
-            lv_add_column(st->route_list, 1, L"Category", 115);
-            lv_add_column(st->route_list, 2, L"Handler Type", 120);
-            lv_add_column(st->route_list, 3, L"Win32 Target / Override", 205);
-            lv_add_column(st->route_list, 4, L"Description", 206);
+            lv_add_column(st->route_list, 0, L"URI Route", 252);
+            lv_add_column(st->route_list, 1, L"Category", 118);
+            lv_add_column(st->route_list, 2, L"Handler Type", 125);
+            lv_add_column(st->route_list, 3, L"Win32 Target / Override", 215);
+            lv_add_column(st->route_list, 4, L"Description", 228);
 
             add_tooltip(st->tip, hwnd, st->route_filter,
                 L"Type keywords like 'wifi', 'clipboard', 'camera', 'edge', or 'msdt' to filter all 175+ Windows URI routes.");
@@ -907,71 +998,64 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 return h;
             };
             st->chk_settings = mk_chk(ID_CHK_SETTINGS, L"Redirect Windows Settings (ms-settings:)",
-                L"Routes 120+ ms-settings: links to classic Control Panel applets and Win32Bridge native dialogs.", 28, 116, 330, st->cfg.redirect_settings);
-            st->chk_flyouts  = mk_chk(ID_CHK_FLYOUTS,  L"Redirect Shell Flyouts (Network, Controls, ScreenClip, TaskView)",
-                L"Routes taskbar flyout URIs to instant Win32 popups.", 375, 116, 460, st->cfg.redirect_flyouts);
+                L"Routes 120+ ms-settings: links to classic Control Panel applets and Win32Bridge native dialogs.", 28, 138, 330, st->cfg.redirect_settings);
+            st->chk_flyouts  = mk_chk(ID_CHK_FLYOUTS,  L"Redirect Shell Flyouts (Network, Quick Settings, ScreenClip, TaskView)",
+                L"Routes taskbar flyout URIs to instant WinUI 3 Fluent popups.", 382, 138, 520, st->cfg.redirect_flyouts);
             st->chk_inbox    = mk_chk(ID_CHK_INBOX,    L"Redirect Inbox Apps (Defender, Clock, Store, Photos, Recorder, Camera)",
-                L"Replaces UWP inbox app URIs with fast native Win32 equivalents and blocks remote search-ms: phishing links.", 28, 142, 455, st->cfg.redirect_inbox_apps);
+                L"Replaces UWP inbox app URIs with fast native Win32 equivalents and blocks remote search-ms: phishing links.", 28, 164, 470, st->cfg.redirect_inbox_apps);
             st->chk_edge     = mk_chk(ID_CHK_EDGE,     L"Redirect microsoft-edge: links to my real default browser",
-                L"Stops Windows Search and widgets from forcing Microsoft Edge.", 495, 142, 430, st->cfg.redirect_edge);
+                L"Stops Windows Search and widgets from forcing Microsoft Edge.", 512, 164, 440, st->cfg.redirect_edge);
             st->chk_bloat    = mk_chk(ID_CHK_BLOAT,    L"Block Bloat && Risk Schemes (ms-msdt:, Widgets, Copilot)",
-                L"Safely neuters the ms-msdt: Follina attack vector plus Tips, Feedback Hub, Widgets, and Copilot nag links.", 28, 168, 455, st->cfg.block_bloat_and_risk);
+                L"Safely neuters the ms-msdt: Follina attack vector plus Tips, Feedback Hub, Widgets, and Copilot nag links.", 28, 190, 470, st->cfg.block_bloat_and_risk);
             st->chk_log      = mk_chk(ID_CHK_LOG,      L"Log blocked URIs to %APPDATA%\\Win32Bridge\\blocked.log",
-                L"Optional: records whenever Windows or an app tries to launch a blocked scheme.", 495, 168, 430, st->cfg.log_blocked_uris);
+                L"Optional: records whenever Windows or an app tries to launch a blocked scheme.", 512, 190, 440, st->cfg.log_blocked_uris);
 
-            HWND lbl_th = CreateWindowExW(0, L"STATIC", L"UI Theme:", WS_CHILD, 28, 202, 68, 22, hwnd, nullptr, st->hInst, nullptr);
+            HWND lbl_th = CreateWindowExW(0, L"STATIC", L"UI Theme:", WS_CHILD, 28, 224, 68, 22, hwnd, nullptr, st->hInst, nullptr);
             st->cb_theme = CreateWindowExW(0, WC_COMBOBOXW, L"",
-                WS_CHILD | CBS_DROPDOWNLIST, 98, 198, 185, 150,
+                WS_CHILD | CBS_DROPDOWNLIST, 98, 220, 188, 150,
                 hwnd, reinterpret_cast<HMENU>(ID_CB_THEME), st->hInst, nullptr);
             SendMessageW(st->cb_theme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Auto (Follow Windows)"));
             SendMessageW(st->cb_theme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Light Mode"));
-            SendMessageW(st->cb_theme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Dark Mode Titlebar"));
+            SendMessageW(st->cb_theme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Dark Mode"));
             SendMessageW(st->cb_theme, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Classic Win95/2000 3D"));
-            add_tooltip(st->tip, hwnd, st->cb_theme, L"Switch between Auto, Light, Dark DWM Titlebar, or crisp Classic 3D Win32 appearance.");
+            add_tooltip(st->tip, hwnd, st->cb_theme, L"Switch between Auto, Light, Dark, or Classic 3D Win32 appearance.");
             st->tab2_ctrls.push_back(lbl_th);
             st->tab2_ctrls.push_back(st->cb_theme);
 
             auto mk_btn = [&](int id, const wchar_t* text, const wchar_t* help, int x, int y, int w) {
-                HWND h = CreateWindowExW(0, L"BUTTON", text, WS_CHILD | BS_PUSHBUTTON,
-                    x, y, w, 28, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), st->hInst, nullptr);
+                HWND h = CreateWindowExW(0, L"BUTTON", text, WS_CHILD | BS_OWNERDRAW,
+                    x, y, w, 30, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), st->hInst, nullptr);
                 add_tooltip(st->tip, hwnd, h, help);
                 st->tab2_ctrls.push_back(h);
                 return h;
             };
             mk_btn(ID_BTN_PROF_EXPORT, L"Export .w32b Profile...",
-                   L"Saves all routes, overrides, preferred shell, theme, Win11 fixes, I/O, GPU, Update & Context tweaks into one portable .w32b bundle.", 298, 197, 172);
+                   L"Saves all routes, overrides, preferred shell, theme, Win11 fixes, I/O, GPU, Update & Context tweaks into one portable .w32b bundle.", 298, 218, 176);
             mk_btn(ID_BTN_PROF_IMPORT, L"Import .w32b Profile...",
-                   L"Loads a previously exported .w32b profile on this or another PC (auto-saves a rollback snapshot first!).", 478, 197, 172);
-            mk_btn(ID_BTN_SNAPSHOTS,   L"Snapshots && Rollback History...",
-                   L"View all automatic & manual .w32b rollback snapshots and restore any previous state in 1 click.", 658, 197, 214);
+                   L"Loads a previously exported .w32b profile on this or another PC (auto-saves a rollback snapshot first!).", 482, 218, 176);
+            mk_btn(ID_BTN_SNAPSHOTS,   L"Snapshots & Rollback...",
+                   L"View all automatic & manual .w32b rollback snapshots and restore any previous state in 1 click.", 666, 218, 198);
 
-            mk_btn(ID_BTN_INSTALL,     L"Apply && Install HKCU Handlers",
-                   L"Saves a backup snapshot first, then enables the checked protocol groups above for your user account (no Admin needed).", 28, 236, 225);
+            mk_btn(ID_BTN_INSTALL,     L"Apply & Install HKCU Handlers",
+                   L"Saves a backup snapshot first, then enables the checked protocol groups above for your user account (no Admin needed).", 28, 258, 232);
             mk_btn(ID_BTN_UNINSTALL,   L"Restore Windows Defaults",
-                   L"Cleanly removes all Win32Bridge registry overrides so Windows goes back to stock behavior immediately.", 262, 236, 195);
+                   L"Cleanly removes all Win32Bridge registry overrides so Windows goes back to stock behavior immediately.", 268, 258, 200);
             mk_btn(ID_BTN_EXPORT,      L"Export .reg File...",
-                   L"Saves a standard Windows Registry (.reg) script you can review in Notepad or deploy to other PCs.", 466, 236, 150);
+                   L"Saves a standard Windows Registry (.reg) script you can review in Notepad or deploy to other PCs.", 476, 258, 152);
             mk_btn(ID_BTN_REFRESH_REG, L"Refresh Status",
-                   L"Re-reads the Windows Registry to show which ms-* protocols are currently handled by Win32Bridge.", 625, 236, 125);
+                   L"Re-reads the Windows Registry to show which ms-* protocols are currently handled by Win32Bridge.", 636, 258, 128);
 
             st->reg_list = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEWW, L"",
                 WS_CHILD | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-                28, 274, 918, 334, hwnd, reinterpret_cast<HMENU>(ID_REG_LIST), st->hInst, nullptr);
+                16, 298, 960, 332, hwnd, reinterpret_cast<HMENU>(ID_REG_LIST), st->hInst, nullptr);
             style_modern_listview(st->reg_list, st->cfg.theme_mode == "classic");
-            lv_add_column(st->reg_list, 0, L"Protocol Scheme", 185);
-            lv_add_column(st->reg_list, 1, L"Group", 110);
-            lv_add_column(st->reg_list, 2, L"Status", 145);
-            lv_add_column(st->reg_list, 3, L"Active Registry Handler", 455);
+            lv_add_column(st->reg_list, 0, L"Protocol Scheme", 190);
+            lv_add_column(st->reg_list, 1, L"Group", 115);
+            lv_add_column(st->reg_list, 2, L"Status", 150);
+            lv_add_column(st->reg_list, 3, L"Active Registry Handler", 482);
             st->tab2_ctrls.push_back(st->reg_list);
 
             apply_font_to_children(hwnd, get_ui_font());
-            SendMessageW(lbl_title, WM_SETFONT, reinterpret_cast<WPARAM>(st->title_font), TRUE);
-            SendMessageW(s_intro, WM_SETFONT, reinterpret_cast<WPARAM>(get_section_font()), TRUE);
-            SendMessageW(s_qhdr, WM_SETFONT, reinterpret_cast<WPARAM>(get_section_font()), TRUE);
-            SendMessageW(grp0, WM_SETFONT, reinterpret_cast<WPARAM>(get_section_font()), TRUE);
-            SendMessageW(grp1, WM_SETFONT, reinterpret_cast<WPARAM>(get_section_font()), TRUE);
-            SendMessageW(grp2, WM_SETFONT, reinterpret_cast<WPARAM>(get_section_font()), TRUE);
-
             sync_checks_from_config(st);
             apply_window_theme(hwnd, st->cfg.theme_mode);
             populate_routes(st, "");
@@ -991,14 +1075,27 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 COLORREF bdr  = RGB(68, 96, 140);
                 if (id == ID_HDR_QUICK_ENABLE) { fill = RGB(16, 138, 86); bdr = RGB(38, 166, 110); }
                 else if (id == ID_HDR_MODE_TOGGLE) { fill = RGB(0, 103, 192); bdr = RGB(96, 205, 255); }
-                draw_pro_button(dis, fill, bdr, RGB(255, 255, 255), 8, get_ui_bold_font());
+                draw_pro_button(dis, fill, bdr, RGB(255, 255, 255), 8, get_fluent_font(12, FW_SEMIBOLD));
                 return TRUE;
             }
 
-            // Simple Mode elevated cards
+            // Modern Segmented Navigation Tab Pills
+            if (id >= ID_NAV_TAB0 && id <= ID_NAV_TAB2) {
+                int idx = id - ID_NAV_TAB0;
+                static const FluentIcon kNavIcons[3] = {FluentIcon::GridTools, FluentIcon::Search, FluentIcon::Sliders};
+                static const wchar_t* kNavLabels[3] = {
+                    L"Launchpad  (30 Tools)",
+                    L"Routes & Overrides  (175+)",
+                    L"Setup, Theme & Snapshots"
+                };
+                draw_nav_tab_pill(dis, st->active_tab == idx, kNavIcons[idx], kNavLabels[idx]);
+                return TRUE;
+            }
+
+            // Simple Mode elevated icon cards
             const int sc_count = static_cast<int>(sizeof(kSimpleCards) / sizeof(kSimpleCards[0]));
             if (id >= ID_SIMPLE_CARD_BASE && id < ID_SIMPLE_CARD_BASE + sc_count) {
-                draw_simple_card(dis, st, kSimpleCards[id - ID_SIMPLE_CARD_BASE]);
+                draw_simple_card(dis, kSimpleCards[id - ID_SIMPLE_CARD_BASE]);
                 return TRUE;
             }
 
@@ -1006,80 +1103,199 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             const int pill_count = static_cast<int>(sizeof(kSimplePills) / sizeof(kSimplePills[0]));
             for (int i = 0; i < pill_count; ++i) {
                 if (id == kSimplePills[i].ctrl_id) {
-                    draw_simple_pill(dis, st, kSimplePills[i]);
+                    draw_simple_pill(dis, kSimplePills[i]);
                     return TRUE;
                 }
             }
 
-            // Advanced Mode 30 flat-modern WinUI 3 tiles with rounded left accent pills
+            // Advanced Mode 30 vector-icon tiles
             const int adv_count = static_cast<int>(sizeof(kLaunchTiles) / sizeof(kLaunchTiles[0]));
             if (id >= ID_BTN_BASE && id < ID_BTN_BASE + adv_count) {
                 const auto& tile = kLaunchTiles[id - ID_BTN_BASE];
                 static const COLORREF kGroupAccents[3] = {
                     RGB(0, 103, 192),  // System & Settings (Fluent Cobalt Blue)
                     RGB(13, 148, 136), // WinUI 3 Flyouts & Perf (Teal)
-                    RGB(102, 72, 214)  // Classic Built-in Apps (Violet)
+                    RGB(108, 68, 212)  // Classic Built-in Apps (Violet)
                 };
-                COLORREF acc = kGroupAccents[tile.group_idx % 3];
-                draw_pro_button(dis, kColSurface, kColBorder, kColTextPrimary, 8, get_ui_font(), acc);
+                draw_adv_icon_tile(dis, tile, kGroupAccents[tile.group_idx % 3]);
+                return TRUE;
+            }
+
+            // Tab 1 & Tab 2 Fluent Action Buttons
+            if (id == ID_ROUTE_LAUNCH || id == ID_BTN_INSTALL) {
+                draw_fluent_button(dis, FluentBtnStyle::Accent, false);
+                return TRUE;
+            }
+            if (id == ID_ROUTE_OVERRIDE || (id >= ID_BTN_UNINSTALL && id <= ID_BTN_SNAPSHOTS)) {
+                draw_fluent_button(dis, FluentBtnStyle::Standard, false);
                 return TRUE;
             }
             break;
         }
+
+        case WM_ERASEBKGND:
+            return 1;
 
         case WM_PAINT: {
             PAINTSTRUCT ps = {};
             HDC dc = BeginPaint(hwnd, &ps);
             RECT cr = {};
             GetClientRect(hwnd, &cr);
+            FluentPalette pal = get_fluent_palette(false);
+
+            // 1. Executive Deep Slate-Navy Header Banner
             RECT hdr = {0, 0, cr.right, 68};
             FillRect(dc, &hdr, st->header_brush);
 
-            // Fluent Cobalt Blue bottom accent hairline under deep slate-navy header
             RECT accent_line = {0, 68, cr.right, 70};
             HBRUSH gbr = CreateSolidBrush(kColGold);
             FillRect(dc, &accent_line, gbr);
             DeleteObject(gbr);
 
-            // Fluent Mica-light canvas below header
+            // 2. Mica-light Canvas Body
             RECT body = {0, 70, cr.right, cr.bottom};
             FillRect(dc, &body, get_canvas_brush());
 
-            // Draw our embedded Win32Bridge icon cleanly on the left of the header
             if (st && st->app_icon_big) {
-                DrawIconEx(dc, 16, 12, st->app_icon_big, 46, 46, 0, nullptr, DI_NORMAL);
+                DrawIconEx(dc, 18, 12, st->app_icon_big, 44, 44, 0, nullptr, DI_NORMAL);
             }
+
+            SetBkMode(dc, TRANSPARENT);
+            HGDIOBJ old_f = SelectObject(dc, get_fluent_font(20, FW_SEMIBOLD));
+            SetTextColor(dc, RGB(255, 255, 255));
+            const wchar_t* htitle = st->simple_mode ? L"Win32Bridge" : L"Win32Bridge Control Center";
+            RECT htr = {74, 10, 480, 37};
+            DrawTextW(dc, htitle, -1, &htr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+            // Version pill right beside title
+            SIZE tsz = {};
+            GetTextExtentPoint32W(dc, htitle, static_cast<int>(wcslen(htitle)), &tsz);
+            RECT vpill = {74 + tsz.cx + 10, 14, 74 + tsz.cx + 56, 34};
+            HBRUSH vbr = CreateSolidBrush(RGB(0, 103, 192));
+            HPEN vpen = CreatePen(PS_SOLID, 1, RGB(96, 205, 255));
+            HGDIOBJ ob = SelectObject(dc, vbr);
+            HGDIOBJ op = SelectObject(dc, vpen);
+            RoundRect(dc, vpill.left, vpill.top, vpill.right, vpill.bottom, 10, 10);
+            SelectObject(dc, ob);
+            SelectObject(dc, op);
+            DeleteObject(vbr);
+            DeleteObject(vpen);
+
+            SelectObject(dc, get_fluent_font(11, FW_BOLD));
+            SetTextColor(dc, RGB(255, 255, 255));
+            DrawTextW(dc, L"v3.2", -1, &vpill, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+            SelectObject(dc, get_fluent_font(12, FW_NORMAL));
+            SetTextColor(dc, RGB(186, 212, 242));
+            RECT hsr = {74, 39, 488, 59};
+            const wchar_t* hsub = st->simple_mode
+                ? L"Modern Fluent Win32 controls \u2014 100% pure C++ & reversible"
+                : L"30 icon-badged tools, WinUI 3 flyouts, 175+ routes & .w32b profiles";
+            DrawTextW(dc, hsub, -1, &hsr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+            if (st->simple_mode) {
+                // Simple Mode heading row
+                SelectObject(dc, get_fluent_font(15, FW_SEMIBOLD));
+                SetTextColor(dc, kColTextPrimary);
+                RECT s1 = {22, 82, 460, 106};
+                DrawTextW(dc, L"What would you like to manage?", -1, &s1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+                SelectObject(dc, get_fluent_font(12, FW_NORMAL));
+                SetTextColor(dc, kColTextMuted);
+                RECT s2 = {520, 84, 968, 106};
+                DrawTextW(dc, L"100% safe & reversible  \u2022  Automatic rollback snapshots", -1, &s2,
+                          DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+                // Bottom Elevated Quick Setup Action Strip
+                draw_fluent_card(dc, kSimpleActionStrip, pal, 14, false);
+                SelectObject(dc, get_fluent_font(12, FW_NORMAL));
+                SetTextColor(dc, kColTextMuted);
+                RECT tipr = {36, 567, 952, 588};
+                DrawTextW(dc, L"Tip: Hover any card for a plain-English explanation. Switch to Advanced Mode anytime for all 30 tools & WinUI 3 flyouts.",
+                          -1, &tipr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            } else {
+                // Modern Fluent Segmented Nav Container
+                draw_fluent_card(dc, kAdvNavStrip, pal, 10, false);
+
+                if (st->active_tab == 0) {
+                    static const wchar_t* kGrpTitles[3] = {
+                        L"System, Settings, Tweaks & Multi-Shell",
+                        L"WinUI 3 Flyouts, Performance, Power & Rescue",
+                        L"Classic Built-in Apps & Power Tools"
+                    };
+                    static const wchar_t* kGrpSubs[3] = {
+                        L"Replaces Windows Settings app & UWP shell menus",
+                        L"Pure-C++ Fluent taskbar flyouts, DNS/GPU latency & snapshots",
+                        L"Disk analyzer, context menu, local accounts & inbox tools"
+                    };
+                    static const COLORREF kGrpCols[3] = {
+                        RGB(0, 103, 192),
+                        RGB(13, 148, 136),
+                        RGB(108, 68, 212)
+                    };
+
+                    for (int g = 0; g < 3; ++g) {
+                        const RECT& gr = kAdvGrpRects[g];
+                        draw_fluent_card(dc, gr, pal, 12, false);
+
+                        // Colored rounded vertical section pill
+                        HBRUSH abr = CreateSolidBrush(kGrpCols[g]);
+                        HPEN ap = CreatePen(PS_SOLID, 1, kGrpCols[g]);
+                        HGDIOBJ ob2 = SelectObject(dc, abr);
+                        HGDIOBJ op2 = SelectObject(dc, ap);
+                        RoundRect(dc, gr.left + 14, gr.top + 10, gr.left + 19, gr.top + 26, 4, 4);
+                        SelectObject(dc, ob2);
+                        SelectObject(dc, op2);
+                        DeleteObject(abr);
+                        DeleteObject(ap);
+
+                        SelectObject(dc, get_fluent_font(13, FW_SEMIBOLD));
+                        SetTextColor(dc, kColTextPrimary);
+                        RECT tr = {gr.left + 26, gr.top + 7, gr.left + 440, gr.top + 29};
+                        DrawTextW(dc, kGrpTitles[g], -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+
+                        SelectObject(dc, get_fluent_font(11, FW_NORMAL));
+                        SetTextColor(dc, kColTextMuted);
+                        RECT sr = {gr.left + 440, gr.top + 7, gr.right - 16, gr.top + 29};
+                        DrawTextW(dc, kGrpSubs[g], -1, &sr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+                    }
+                } else if (st->active_tab == 2) {
+                    // Clean elevated settings card behind checkboxes & controls
+                    RECT card = {16, 130, 976, 294};
+                    draw_fluent_card(dc, card, pal, 12, false);
+                }
+            }
+
+            SelectObject(dc, old_f);
             EndPaint(hwnd, &ps);
             return 0;
         }
 
         case WM_CTLCOLORSTATIC: {
             HDC hdc = reinterpret_cast<HDC>(wp);
-            HWND ctrl = reinterpret_cast<HWND>(lp);
-            RECT r = {};
-            GetWindowRect(ctrl, &r);
-            POINT pt = {r.left, r.top};
-            ScreenToClient(hwnd, &pt);
-            if (pt.y < 66) {
-                SetBkColor(hdc, kColNavy);
-                SetTextColor(hdc, pt.y < 30 ? RGB(255, 255, 255) : RGB(192, 218, 248));
-                return reinterpret_cast<LRESULT>(st->header_brush);
+            if (st && !st->simple_mode && st->active_tab == 2) {
+                SetBkColor(hdc, kColSurface);
+                SetTextColor(hdc, kColTextPrimary);
+                return reinterpret_cast<LRESULT>(get_surface_brush());
             }
-            if (st && st->simple_mode) {
-                SetBkColor(hdc, kColCanvas);
-                SetTextColor(hdc, pt.y > 560 ? kColTextMuted : kColTextPrimary);
-                return reinterpret_cast<LRESULT>(get_canvas_brush());
+            SetBkColor(hdc, kColCanvas);
+            SetTextColor(hdc, kColTextPrimary);
+            return reinterpret_cast<LRESULT>(get_canvas_brush());
+        }
+
+        case WM_CTLCOLORBTN: {
+            HDC hdc = reinterpret_cast<HDC>(wp);
+            if (st && !st->simple_mode && st->active_tab == 2) {
+                SetBkColor(hdc, kColSurface);
+                return reinterpret_cast<LRESULT>(get_surface_brush());
             }
-            break;
+            SetBkColor(hdc, kColCanvas);
+            return reinterpret_cast<LRESULT>(get_canvas_brush());
         }
 
         case WM_NOTIFY: {
             auto* nm = reinterpret_cast<NMHDR*>(lp);
-            if (nm->idFrom == ID_TAB && nm->code == TCN_SELCHANGE) {
-                int sel = TabCtrl_GetCurSel(st->tab);
-                update_view_visibility(st, hwnd);
-                if (sel == 2) populate_registry_status(st);
-            } else if (nm->idFrom == ID_ROUTE_LIST && nm->code == NM_DBLCLK) {
+            if (nm->idFrom == ID_ROUTE_LIST && nm->code == NM_DBLCLK) {
                 launch_selected_route(st);
             }
             return 0;
@@ -1089,6 +1305,12 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             int id = LOWORD(wp);
             int code = HIWORD(wp);
 
+            if (id >= ID_NAV_TAB0 && id <= ID_NAV_TAB2) {
+                st->active_tab = id - ID_NAV_TAB0;
+                update_view_visibility(st, hwnd);
+                if (st->active_tab == 2) populate_registry_status(st);
+                return 0;
+            }
             if (id == ID_ROUTE_FILTER && code == EN_CHANGE) {
                 wchar_t buf[256] = {};
                 GetWindowTextW(st->route_filter, buf, 255);
@@ -1133,7 +1355,7 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 install_protocol_handlers(dispatch_exe, st->cfg, count, msg);
                 if (id == ID_SIMPLE_ENABLE) {
                     launch_sibling_exe(L"Win32Bridge.exe", L"--tray");
-                    msg += L"\n\nTaskbar Tray Companion has also been started for quick Wi-Fi & Controls access.";
+                    msg += L"\n\nTaskbar Tray Companion has also been started for quick Wi-Fi & Quick Settings access.";
                 }
                 populate_registry_status(st);
                 MessageBoxW(hwnd, msg.c_str(), L"Win32Bridge Quick Setup", MB_OK | MB_ICONINFORMATION);
@@ -1159,8 +1381,6 @@ LRESULT CALLBACK hub_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const auto& tile = kLaunchTiles[id - ID_BTN_BASE];
                 if (std::string(tile.applet_id) == "__cpl__") {
                     launch_shell_command(L"control.exe");
-                } else if (std::string(tile.applet_id) == "__power__") {
-                    launch_shell_command(L"control.exe powercfg.cpl");
                 } else {
                     launch_sibling_exe(L"Win32Bridge.exe",
                                        L"--applet " + utf8_to_wide(tile.applet_id) +
@@ -1274,7 +1494,7 @@ int run_hub_window(HINSTANCE hInst, int force_mode) {
     wc.hIcon = get_app_icon(hInst, false);
     wc.hIconSm = get_app_icon(hInst, true);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+    wc.hbrBackground = get_canvas_brush();
     wc.lpszClassName = L"W32B_HubWindow";
     RegisterClassExW(&wc);
 
@@ -1283,9 +1503,9 @@ int run_hub_window(HINSTANCE hInst, int force_mode) {
     st.force_mode = force_mode;
 
     HWND hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"Win32Bridge v3.1.0 — Classic Win32 Control Center & Multi-Shell Suite",
+        0, wc.lpszClassName, L"Win32Bridge v3.2.0 — Classic Win32 Control Center & Multi-Shell Suite",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 992, 690,
+        CW_USEDEFAULT, CW_USEDEFAULT, kHubW, kHubH,
         nullptr, nullptr, hInst, &st);
     center_window(hwnd);
     return run_window_loop(hwnd);

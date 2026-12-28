@@ -105,6 +105,49 @@ HFONT get_header_sub_font();
 HFONT get_section_font();
 HFONT get_fluent_font(int px_height, int weight = FW_NORMAL);
 
+// Professional typeface resolver (Segoe UI Variable Display/Text -> Segoe UI -> Inter -> Tahoma)
+const wchar_t* get_pro_ui_font_face(bool display_size = false);
+const wchar_t* get_pro_mono_font_face();
+
+// Pure-GDI Vector Icon Library (zero external DLLs, crisp on WinXP SP3 through Win11 + Wine)
+enum class FluentIcon {
+    Wifi,
+    Sound,
+    Display,
+    Update,
+    Privacy,
+    Bluetooth,
+    Apps,
+    DefaultApps,
+    Tweaks,
+    Shells,
+    Project,
+    ScreenClip,
+    Perf,
+    Clipboard,
+    Desktops,
+    Emoji,
+    Power,
+    Rescue,
+    Defender,
+    Clock,
+    Store,
+    Photos,
+    DiskSpace,
+    Search,
+    Recorder,
+    Camera,
+    Users,
+    ControlPanel,
+    TrashClean,
+    CheckShield,
+    GridTools,
+    Sliders,
+};
+
+void draw_fluent_icon(HDC dc, RECT box, FluentIcon icon, COLORREF color, int stroke = 2);
+void draw_fluent_icon_badge(HDC dc, RECT box, FluentIcon icon, COLORREF accent, int radius = 10);
+
 // Apply Win11 DWM rounded corners (DWMWCP_ROUND) + dark titlebar + optional popup round region (XP-safe)
 void apply_winui3_window_frame(HWND hwnd, bool dark, bool borderless_popup = false);
 

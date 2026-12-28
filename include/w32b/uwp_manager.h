@@ -47,6 +47,14 @@ bool is_safe_appx_pattern(const std::string& pattern);
 // Build PowerShell Remove-AppxPackage + Remove-AppxProvisionedPackage script for a list of safe patterns
 std::string build_appx_removal_ps_script(const std::vector<std::string>& appx_patterns);
 
+// Build PowerShell script to remove ALL removable UWP/Appx & Provisioned packages (with automatic manifest backup)
+// If keep_store_and_runtimes is true, keeps Microsoft Store / DesktopAppInstaller / core shell hosts;
+// if false, removes truly all removable non-framework UWP apps including Store.
+std::string build_remove_all_uwp_ps_script(bool keep_store_and_runtimes, const std::string& backup_log_path);
+
+// Build PowerShell script to re-register built-in Windows Appx packages from SystemApps/WindowsApps manifests
+std::string build_reregister_builtin_uwp_ps_script();
+
 // Persistent undo manifest entry for renamed paths & modified services
 struct UwpUndoRecord {
     std::string kind;          // "rename", "ifeo", "service"

@@ -218,6 +218,64 @@ std::string build_appx_removal_ps_script(const std::vector<std::string>& appx_pa
     return ps.str();
 }
 
+static std::string escape_ps_single_quoted(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (char c : s) {
+        if (c == '\'') out += "''";
+        else if (c != '\r' && c != '\n') out.push_back(c);
+    }
+    return out;
+}
+
+std::string build_remove_all_uwp_ps_script(bool keep_store_and_runtimes, const std::string& backup_log_path) {
+    std::ostringstream ps;
+    ps << "$ErrorActionPreference='Continue';\n";
+    if (!backup_log_path.empty()) {
+        std::string safe_path = escape_ps_single_quoted(backup_log_path);
+        ps << "Write-Output '=== Saving installed UWP backup list ===';\n"
+           << "Get-AppxPackage -AllUsers | Select-Object Name,PackageFullName,InstallLocation | "
+           << "Out-File -Encoding UTF8 -FilePath '" << safe_path << "' -ErrorAction SilentlyContinue;\n";
+    }
+
+    // Never strip OS-critical runtime frameworks so Win32/desktop apps remain stable
+    ps << "$skip = @('Microsoft.VCLibs*','Microsoft.UI.Xaml*','Microsoft.NET.Native*',"
+       << "'Microsoft.WindowsAppRuntime*','Microsoft.Win32WebViewHost*'";
+    if (keep_store_and_runtimes) {
+        ps << ",'Microsoft.WindowsStore*','Microsoft.DesktopAppInstaller*',"
+           << "'Microsoft.StorePurchaseApp*','Microsoft.Services.Store*',"
+           << "'Microsoft.Windows.ShellExperienceHost*','Microsoft.Windows.StartMenuExperienceHost*',"
+           << "'Microsoft.Windows.SecHealthUI*','Microsoft.LockApp*'";
+    }
+    ps << ");\n";
+
+    ps << "function Test-Skip($name) { foreach ($p in $skip) { if ($name -like $p) { return $true } } return $false }\n";
+    ps << "Write-Output '=== Removing ALL Removable UWP Appx Packages (AllUsers) ===';\n"
+       << "$removed = 0;\n"
+       << "Get-AppxPackage -AllUsers | Where-Object { (-not $_.IsFramework) -and (-not $_.NonRemovable) -and (-not (Test-Skip $_.Name)) } | ForEach-Object {\n"
+       << "  Write-Output ('Removing Appx: ' + $_.PackageFullName);\n"
+       << "  Remove-AppxPackage -AllUsers -Package $_.PackageFullName -ErrorAction SilentlyContinue;\n"
+       << "  $removed++;\n"
+       << "};\n"
+       << "Write-Output '=== Deprovisioning ALL Removable UWP Packages (Online Image) ===';\n"
+       << "Get-AppxProvisionedPackage -Online | Where-Object { -not (Test-Skip $_.DisplayName) } | ForEach-Object {\n"
+       << "  Write-Output ('Deprovisioning: ' + $_.PackageName);\n"
+       << "  Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -ErrorAction SilentlyContinue;\n"
+       << "};\n"
+       << "Write-Output ('Completed bulk UWP removal. Processed ' + $removed + ' package(s).');\n";
+    return ps.str();
+}
+
+std::string build_reregister_builtin_uwp_ps_script() {
+    return "$ErrorActionPreference='Continue';\n"
+           "Write-Output '=== Re-registering Built-in Windows UWP AppX Manifests ===';\n"
+           "Get-AppxPackage -AllUsers | Where-Object { $_.InstallLocation -and (Test-Path ($_.InstallLocation + '\\AppXManifest.xml')) } | ForEach-Object {\n"
+           "  Write-Output ('Re-registering: ' + $_.Name);\n"
+           "  Add-AppxPackage -DisableDevelopmentMode -Register ($_.InstallLocation + '\\AppXManifest.xml') -ErrorAction SilentlyContinue;\n"
+           "};\n"
+           "Write-Output 'Built-in UWP manifest re-registration finished.';\n";
+}
+
 std::string serialize_uwp_undo_records(const std::vector<UwpUndoRecord>& records) {
     std::ostringstream oss;
     oss << "# Win32Bridge UWP Undo Manifest v1\n";

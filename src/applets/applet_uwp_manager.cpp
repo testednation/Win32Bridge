@@ -2,6 +2,7 @@
 
 #include "w32b/applets.h"
 #include "w32b/config.h"
+#include "w32b/profile.h"
 #include "w32b/uwp_manager.h"
 #include "w32b/win32_ui.h"
 
@@ -33,6 +34,7 @@ enum UwpCtrl {
     ID_UWP_LOG = 9115,
     ID_UWP_STATUS = 9116,
     ID_UWP_MODE_TOGGLE = 9117,
+    ID_UWP_ACT_REMOVE_ALL = 9118,
 };
 
 constexpr UINT WM_UWP_WORK_DONE = WM_APP + 81;
@@ -42,6 +44,7 @@ enum class UwpOp {
     Disable,
     Rename,
     Remove,
+    RemoveAllUwp,
     RestoreAll
 };
 
@@ -55,6 +58,7 @@ struct UwpState {
     HWND btn_disable = nullptr;
     HWND btn_rename = nullptr;
     HWND btn_remove = nullptr;
+    HWND btn_remove_all = nullptr;
     HWND btn_restore = nullptr;
     HWND btn_refresh = nullptr;
     HWND btn_mode = nullptr;
@@ -62,6 +66,8 @@ struct UwpState {
     bool simple_mode = true;
     bool is_admin = false;
     bool busy = false;
+    bool keep_store_on_remove_all = true;
+    bool reregister_on_restore = false;
 
     UwpOp pending_op = UwpOp::Disable;
     std::vector<size_t> selected_indices;
@@ -408,6 +414,41 @@ DWORD WINAPI uwp_worker_thread(LPVOID param) {
             log += ok ? utf8_to_wide(crlf) : L"[ERR] Failed to invoke powershell.exe\r\n";
             log += L"\r\nAppx removal finished.\r\n";
         }
+    } else if (st->pending_op == UwpOp::RemoveAllUwp) {
+        log += st->keep_store_on_remove_all
+            ? L"=== Removing ALL Removable UWP Apps (Keeping Microsoft Store & Core Runtimes) ===\r\n"
+            : L"=== Removing TRULY ALL Removable UWP Apps (Including Microsoft Store) ===\r\n";
+
+        create_auto_safety_snapshot("Before-Remove-All-UWP");
+        log += L"[OK] Saved automatic .w32b safety snapshot before bulk UWP removal.\r\n";
+
+        std::wstring backup_txt = get_appdata_dir() + L"\\uwp_removed_backup.txt";
+        std::string script = build_remove_all_uwp_ps_script(st->keep_store_on_remove_all, wide_to_utf8(backup_txt));
+        std::wstring tmp_ps = get_appdata_dir() + L"\\w32b_remove_all_uwp.ps1";
+        {
+            std::ofstream ofs(wide_to_utf8(tmp_ps), std::ios::binary | std::ios::trunc);
+            ofs.write(script.data(), static_cast<std::streamsize>(script.size()));
+        }
+
+        // Also block Consumer Features & Widgets/Copilot policies so Windows won't silently reinstall bloat
+        set_uwp_policy_dword(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent", L"DisableWindowsConsumerFeatures", 1);
+        set_uwp_policy_dword(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\Dsh", L"AllowNewsAndInterests", 0);
+        set_uwp_policy_dword(HKEY_CURRENT_USER,  L"Software\\Policies\\Microsoft\\Windows\\WindowsCopilot", L"TurnOffWindowsCopilot", 1);
+
+        std::string out;
+        std::wstring ps_exe = resolve_native_system_exe(L"WindowsPowerShell\\v1.0\\powershell.exe");
+        std::wstring cmd = L"\"" + ps_exe + L"\" -NoProfile -ExecutionPolicy Bypass -File \"" + tmp_ps + L"\"";
+        bool ok = run_hidden_command_capture(cmd, out, 600000);
+        DeleteFileW(tmp_ps.c_str());
+
+        std::string crlf;
+        for (size_t i = 0; i < out.size(); ++i) {
+            if (out[i] == '\n' && (i == 0 || out[i - 1] != '\r')) crlf.push_back('\r');
+            crlf.push_back(out[i]);
+        }
+        log += ok ? utf8_to_wide(crlf) : L"[ERR] Failed to invoke powershell.exe\r\n";
+        log += L"\r\nInstalled UWP package list backed up to: " + backup_txt + L"\r\n";
+        log += L"Anti-reinstall policy applied. Click 'Restore All' to undo policies or re-register built-in manifests.\r\n";
     } else if (st->pending_op == UwpOp::RestoreAll) {
         log += L"=== Restoring All Win32Bridge UWP Renames, IFEO Stubs, Policies & Services ===\r\n";
         auto recs = load_undo_manifest();
@@ -474,6 +515,27 @@ DWORD WINAPI uwp_worker_thread(LPVOID param) {
         delete_uwp_policy_value(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Policies\\Microsoft\\WindowsStore", L"RemoveWindowsStore");
 
         save_undo_manifest({});
+
+        if (st->reregister_on_restore) {
+            std::string rscript = build_reregister_builtin_uwp_ps_script();
+            std::wstring tmp_ps = get_appdata_dir() + L"\\w32b_restore_uwp.ps1";
+            {
+                std::ofstream ofs(wide_to_utf8(tmp_ps), std::ios::binary | std::ios::trunc);
+                ofs.write(rscript.data(), static_cast<std::streamsize>(rscript.size()));
+            }
+            std::string out;
+            std::wstring ps_exe = resolve_native_system_exe(L"WindowsPowerShell\\v1.0\\powershell.exe");
+            std::wstring cmd = L"\"" + ps_exe + L"\" -NoProfile -ExecutionPolicy Bypass -File \"" + tmp_ps + L"\"";
+            run_hidden_command_capture(cmd, out, 300000);
+            DeleteFileW(tmp_ps.c_str());
+            std::string crlf;
+            for (size_t i = 0; i < out.size(); ++i) {
+                if (out[i] == '\n' && (i == 0 || out[i - 1] != '\r')) crlf.push_back('\r');
+                crlf.push_back(out[i]);
+            }
+            log += utf8_to_wide(crlf) + L"\r\n";
+        }
+
         log += L"All reversible Win32Bridge UWP overrides restored.\r\n";
     }
 
@@ -543,42 +605,48 @@ void apply_uwp_view_mode(UwpState* st, HWND hwnd) {
     if (st->simple_mode) {
         SetWindowTextW(st->lbl_top,
             st->is_admin
-                ? L"Beginner Safe Mode — Only safe Windows bloat is shown below. Every change can be undone in 1 click."
-                : L"Beginner Safe Mode (Standard User) — Click 'Restart as Admin (UAC)' to safely disable checked bloat.");
+                ? L"Beginner Safe Mode — Disable checked bloat safely, or click 'Remove ALL UWP Apps...' for a full UWP purge."
+                : L"Beginner Safe Mode (Standard User) — Click 'Restart as Admin (UAC)' to disable bloat or remove UWP apps.");
         SetWindowPos(st->lv, nullptr, 14, y0 + 42, 876, 444, SWP_NOZORDER | SWP_NOACTIVATE);
 
-        SetWindowTextW(st->btn_disable, L"Disable Checked Bloat (Safe && Undoable)");
-        SetWindowTextW(st->btn_restore, L"Restore All Defaults");
-        SetWindowTextW(st->btn_refresh, L"Refresh");
-        SetWindowTextW(st->btn_mode,    L"Advanced >>");
+        SetWindowTextW(st->btn_disable,    L"Disable Checked Bloat (Safe)");
+        SetWindowTextW(st->btn_remove_all, L"Remove ALL UWP Apps...");
+        SetWindowTextW(st->btn_restore,    L"Restore All Defaults");
+        SetWindowTextW(st->btn_refresh,    L"Refresh");
+        SetWindowTextW(st->btn_mode,       L"Advanced >>");
 
-        SetWindowPos(st->btn_disable, nullptr, 14,  y0 + 498, 280, 32, SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowPos(st->btn_restore, nullptr, 306, y0 + 498, 178, 32, SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowPos(st->btn_refresh, nullptr, 496, y0 + 498, 100, 32, SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowPos(st->btn_mode,    nullptr, 738, y0 + 498, 152, 32, SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowPos(st->lbl_status,  nullptr, 14,  y0 + 542, 876, 20, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_disable,    nullptr, 14,  y0 + 496, 224, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_remove_all, nullptr, 246, y0 + 496, 198, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_restore,    nullptr, 452, y0 + 496, 174, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_refresh,    nullptr, 634, y0 + 496, 98,  34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_mode,       nullptr, 740, y0 + 496, 150, 34, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->lbl_status,     nullptr, 14,  y0 + 542, 876, 20, SWP_NOZORDER | SWP_NOACTIVATE);
 
         int shown = ListView_GetItemCount(st->lv);
-        std::wstring s = L"Showing " + std::to_wstring(shown) + L" safe bloat items (core Windows components hidden). Switch to Advanced >> for all 42.";
+        std::wstring s = L"Showing " + std::to_wstring(shown) + L" safe bloat items. Use 'Remove ALL UWP Apps...' for full Appx sweep or Advanced >> for all 42.";
         SetWindowTextW(st->lbl_status, s.c_str());
     } else {
         SetWindowTextW(st->lbl_top,
             st->is_admin
-                ? L"Administrator Mode Active — Ready to Rename, Disable (IFEO/Services), Remove (Appx), or Restore UWP components."
-                : L"Standard User Mode — Modifying SystemApps, IFEO, Services, or AllUsers Appx requires Administrator privileges:");
+                ? L"Administrator Mode Active — Disable (IFEO), Rename, Remove Checked, Remove ALL UWP Apps, or Restore."
+                : L"Standard User Mode — Click 'Restart as Admin (UAC)' to modify SystemApps, IFEO, Services, or AllUsers Appx:");
         SetWindowPos(st->lv, nullptr, 14, y0 + 76, 876, 286, SWP_NOZORDER | SWP_NOACTIVATE);
 
-        SetWindowTextW(st->btn_disable, L"Disable Selected (IFEO && Services)");
-        SetWindowTextW(st->btn_restore, L"Restore All (1-Click Undo)");
-        SetWindowTextW(st->btn_refresh, L"Refresh");
-        SetWindowTextW(st->btn_mode,    L"Simple <<");
+        SetWindowTextW(st->btn_disable,    L"Disable Checked (IFEO)");
+        SetWindowTextW(st->btn_remove_all, L"Remove ALL UWP Apps...");
+        SetWindowTextW(st->btn_restore,    L"Restore All (Undo)");
+        SetWindowTextW(st->btn_refresh,    L"Refresh");
+        SetWindowTextW(st->btn_mode,       L"Simple <<");
 
-        SetWindowPos(st->btn_refresh, nullptr, 696, y0 + 42,  92,  26, SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowPos(st->btn_mode,    nullptr, 794, y0 + 42,  96,  26, SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowPos(st->btn_disable, nullptr, 14,  y0 + 370, 224, 30, SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowPos(st->btn_restore, nullptr, 677, y0 + 370, 213, 30, SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowPos(st->lbl_status,  nullptr, 14,  y0 + 548, 876, 20, SWP_NOZORDER | SWP_NOACTIVATE);
-        SetWindowTextW(st->lbl_status, L"Advanced View — All 42 Windows 8-11 UWP components cataloged.");
+        SetWindowPos(st->btn_refresh,    nullptr, 696, y0 + 42,  92,  26, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_mode,       nullptr, 794, y0 + 42,  96,  26, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_disable,    nullptr, 14,  y0 + 368, 170, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_rename,     nullptr, 190, y0 + 368, 174, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_remove,     nullptr, 370, y0 + 368, 172, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_remove_all, nullptr, 548, y0 + 368, 184, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->btn_restore,    nullptr, 738, y0 + 368, 152, 32, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(st->lbl_status,     nullptr, 14,  y0 + 548, 876, 20, SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowTextW(st->lbl_status, L"Advanced View — All 42 Windows 8-11 UWP components + Full 'Remove ALL UWP Apps' Appx sweep ready.");
     }
     InvalidateRect(hwnd, nullptr, TRUE);
 }
@@ -586,7 +654,27 @@ void apply_uwp_view_mode(UwpState* st, HWND hwnd) {
 void start_uwp_op(UwpState* st, HWND hwnd, UwpOp op) {
     if (st->busy) return;
     st->selected_indices.clear();
-    if (op != UwpOp::RestoreAll) {
+    if (op == UwpOp::RemoveAllUwp) {
+        int choice = MessageBoxW(hwnd,
+            L"Remove ALL Removable Windows UWP / Appx Apps (All Users + Provisioned)?\n\n"
+            L"An automatic .w32b rollback snapshot and full package list backup (%APPDATA%\\Win32Bridge\\uwp_removed_backup.txt) will be saved first.\n\n"
+            L"Choose how far to go:\n"
+            L"  • Click YES  = Remove ALL UWP Apps, but KEEP Microsoft Store & Core Shell/Runtimes (Recommended)\n"
+            L"  • Click NO   = Remove TRULY ALL Removable UWP Apps (INCLUDING Microsoft Store!)\n"
+            L"  • Click CANCEL = Do nothing",
+            L"Remove ALL UWP Apps — Choose Scope", MB_YESNOCANCEL | MB_ICONWARNING);
+        if (choice == IDCANCEL) return;
+        st->keep_store_on_remove_all = (choice == IDYES);
+    } else if (op == UwpOp::RestoreAll) {
+        int ans = MessageBoxW(hwnd,
+            L"Restore all Win32Bridge UWP renames, IFEO blocks, services & policies?\n\n"
+            L"Click YES to also re-register built-in Windows UWP AppX manifests.\n"
+            L"Click NO to restore only Win32Bridge overrides (faster).\n"
+            L"Click CANCEL to abort.",
+            L"Restore UWP Defaults", MB_YESNOCANCEL | MB_ICONQUESTION);
+        if (ans == IDCANCEL) return;
+        st->reregister_on_restore = (ans == IDYES);
+    } else {
         int n = ListView_GetItemCount(st->lv);
         for (int i = 0; i < n; ++i) {
             if (ListView_GetCheckState(st->lv, i)) {
@@ -618,8 +706,11 @@ void start_uwp_op(UwpState* st, HWND hwnd, UwpOp op) {
     EnableWindow(st->btn_disable, FALSE);
     EnableWindow(st->btn_rename, FALSE);
     EnableWindow(st->btn_remove, FALSE);
+    EnableWindow(st->btn_remove_all, FALSE);
     EnableWindow(st->btn_restore, FALSE);
-    SetWindowTextW(st->lbl_status, L"Working on selected UWP components...");
+    SetWindowTextW(st->lbl_status,
+        op == UwpOp::RemoveAllUwp ? L"Removing ALL removable UWP apps (backing up list first, please wait)..."
+                                  : L"Working on selected UWP components...");
     SetWindowTextW(st->log_box, L"Executing requested operation, please wait...");
 
     HANDLE th = CreateThread(nullptr, 0, uwp_worker_thread, st, 0, nullptr);
@@ -639,31 +730,31 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             HWND tip = create_tooltip(st->hInst, hwnd);
 
             std::wstring banner = st->is_admin
-                ? L"Administrator Mode Active — Ready to Rename, Disable (IFEO/Services), Remove (Appx), or Restore UWP components."
-                : L"Standard User Mode — Modifying SystemApps, IFEO, Services, or AllUsers Appx requires Administrator privileges:";
+                ? L"Administrator Mode Active — Disable (IFEO), Rename, Remove Checked, Remove ALL UWP Apps, or Restore."
+                : L"Standard User Mode — Click 'Restart as Admin (UAC)' to modify SystemApps, IFEO, Services, or AllUsers Appx:";
             st->lbl_top = CreateWindowExW(0, L"STATIC", banner.c_str(),
-                WS_CHILD | WS_VISIBLE, 14, 12, 690, 22, hwnd, nullptr, st->hInst, nullptr);
+                WS_CHILD | WS_VISIBLE | SS_NOPREFIX, 14, 12, st->is_admin ? 876 : 690, 22, hwnd, nullptr, st->hInst, nullptr);
 
             if (!st->is_admin) {
                 HWND btn_adm = CreateWindowExW(0, L"BUTTON", L"Restart as Admin (UAC)",
-                    WS_CHILD | WS_VISIBLE, 712, 8, 178, 28,
+                    WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 712, 8, 178, 28,
                     hwnd, reinterpret_cast<HMENU>(ID_UWP_ADMIN_BTN), st->hInst, nullptr);
                 add_tooltip(tip, hwnd, btn_adm,
                     L"Relaunches the UWP Component Manager with Administrator permission (UAC prompt) so Rename, Disable, Remove, and Restore succeed.");
             }
 
             // Presets row (Advanced) + Refresh / Mode toggle
-            HWND p1 = CreateWindowExW(0, L"BUTTON", L"Preset: Safe Bloat Only", WS_CHILD | WS_VISIBLE,
+            HWND p1 = CreateWindowExW(0, L"BUTTON", L"Preset: Safe Bloat", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
                 14, 42, 165, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_PRESET_BLOAT), st->hInst, nullptr);
-            HWND p2 = CreateWindowExW(0, L"BUTTON", L"Preset: Win32Bridge Replaced", WS_CHILD | WS_VISIBLE,
+            HWND p2 = CreateWindowExW(0, L"BUTTON", L"Preset: Win32Bridge Replaced", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
                 187, 42, 200, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_PRESET_BRIDGE), st->hInst, nullptr);
-            HWND p3 = CreateWindowExW(0, L"BUTTON", L"Select ALL UWP (Advanced)", WS_CHILD | WS_VISIBLE,
+            HWND p3 = CreateWindowExW(0, L"BUTTON", L"Select ALL Catalog (42)", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
                 395, 42, 185, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_PRESET_ALL), st->hInst, nullptr);
-            HWND p4 = CreateWindowExW(0, L"BUTTON", L"Uncheck All", WS_CHILD | WS_VISIBLE,
+            HWND p4 = CreateWindowExW(0, L"BUTTON", L"Uncheck All", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
                 588, 42, 100, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_UNCHECK_ALL), st->hInst, nullptr);
-            st->btn_refresh = CreateWindowExW(0, L"BUTTON", L"Refresh", WS_CHILD | WS_VISIBLE,
+            st->btn_refresh = CreateWindowExW(0, L"BUTTON", L"Refresh", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
                 696, 42, 92, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_REFRESH), st->hInst, nullptr);
-            st->btn_mode = CreateWindowExW(0, L"BUTTON", L"Advanced >>", WS_CHILD | WS_VISIBLE,
+            st->btn_mode = CreateWindowExW(0, L"BUTTON", L"Advanced >>", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
                 794, 42, 96, 26, hwnd, reinterpret_cast<HMENU>(ID_UWP_MODE_TOGGLE), st->hInst, nullptr);
 
             add_tooltip(tip, hwnd, p1, L"Safest option for beginners: checks only telemetry, Widgets, Copilot, Tips, Bing, Xbox bloat, Clipchamp, and Solitaire.");
@@ -684,35 +775,39 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             lv_add_column(st->lv, 3, L"Current State", 145);
             lv_add_column(st->lv, 4, L"What It Does", 250);
 
-            // Action Buttons row
-            st->btn_disable = CreateWindowExW(0, L"BUTTON", L"Disable Selected (IFEO && Services)", WS_CHILD | WS_VISIBLE,
-                14, 370, 224, 30, hwnd, reinterpret_cast<HMENU>(ID_UWP_ACT_DISABLE), st->hInst, nullptr);
-            st->btn_rename = CreateWindowExW(0, L"BUTTON", L"Rename Selected (.w32b_disabled)", WS_CHILD | WS_VISIBLE,
-                246, 370, 215, 30, hwnd, reinterpret_cast<HMENU>(ID_UWP_ACT_RENAME), st->hInst, nullptr);
-            st->btn_remove = CreateWindowExW(0, L"BUTTON", L"Remove Selected (Appx Purge)", WS_CHILD | WS_VISIBLE,
-                469, 370, 200, 30, hwnd, reinterpret_cast<HMENU>(ID_UWP_ACT_REMOVE), st->hInst, nullptr);
-            st->btn_restore = CreateWindowExW(0, L"BUTTON", L"Restore All (1-Click Undo)", WS_CHILD | WS_VISIBLE,
-                677, 370, 213, 30, hwnd, reinterpret_cast<HMENU>(ID_UWP_ACT_RESTORE), st->hInst, nullptr);
+            // Action Buttons row (Fluent BS_OWNERDRAW)
+            st->btn_disable = CreateWindowExW(0, L"BUTTON", L"Disable Checked (IFEO)", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                14, 368, 170, 32, hwnd, reinterpret_cast<HMENU>(ID_UWP_ACT_DISABLE), st->hInst, nullptr);
+            st->btn_rename = CreateWindowExW(0, L"BUTTON", L"Rename (.w32b_disabled)", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                190, 368, 174, 32, hwnd, reinterpret_cast<HMENU>(ID_UWP_ACT_RENAME), st->hInst, nullptr);
+            st->btn_remove = CreateWindowExW(0, L"BUTTON", L"Remove Checked (Appx)", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                370, 368, 172, 32, hwnd, reinterpret_cast<HMENU>(ID_UWP_ACT_REMOVE), st->hInst, nullptr);
+            st->btn_remove_all = CreateWindowExW(0, L"BUTTON", L"Remove ALL UWP Apps...", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                548, 368, 184, 32, hwnd, reinterpret_cast<HMENU>(ID_UWP_ACT_REMOVE_ALL), st->hInst, nullptr);
+            st->btn_restore = CreateWindowExW(0, L"BUTTON", L"Restore All (Undo)", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
+                738, 368, 152, 32, hwnd, reinterpret_cast<HMENU>(ID_UWP_ACT_RESTORE), st->hInst, nullptr);
 
             add_tooltip(tip, hwnd, st->btn_disable,
                 L"SAFEST & REVERSIBLE: Blocks selected UWP executables via Windows IFEO Debugger stub, disables selected services (saving original start type), and sets anti-bloat policies. Zero files deleted!");
             add_tooltip(tip, hwnd, st->btn_rename,
                 L"REVERSIBLE RENAME: Stops selected SystemApps (like ShellExperienceHost or SystemSettings.exe) and renames them to *.w32b_disabled so Windows cannot spawn them. Files stay intact for 1-click Restore.");
             add_tooltip(tip, hwnd, st->btn_remove,
-                L"PERMANENT REMOVAL: Uninstalls selected Appx & Provisioned packages for All Users via PowerShell so they stop consuming disk space and don't reinstall for new users.");
+                L"REMOVE CHECKED: Uninstalls checked Appx & Provisioned packages for All Users via PowerShell.");
+            add_tooltip(tip, hwnd, st->btn_remove_all,
+                L"FULL UWP SWEEP: Automatically saves a .w32b snapshot + package backup list, then uninstalls & deprovisions ALL removable UWP apps on Windows (optionally keeping or removing Microsoft Store).");
             add_tooltip(tip, hwnd, st->btn_restore,
-                L"1-CLICK UNDO: Renames every *.w32b_disabled folder/exe back, removes all Win32Bridge IFEO blocks and policies, and restores original service start types.");
+                L"1-CLICK UNDO: Renames every *.w32b_disabled folder/exe back, removes all Win32Bridge IFEO blocks and policies, restores services, and optionally re-registers built-in Windows Appx manifests.");
 
             // Live Action Log (Advanced)
             st->log_box = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT",
                 L"Tip: Hover over any button above for a plain-English explanation.\r\n"
-                L"Start with 'Preset: Safe Bloat Only' + 'Disable Selected (IFEO & Services)' for a 100% reversible test.",
+                L"Use 'Disable Checked (IFEO)' for instant 1-click undo, or 'Remove ALL UWP Apps...' for a full system-wide Appx & Provisioned sweep (with automatic backup).",
                 WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_HSCROLL,
                 14, 408, 876, 134, hwnd, reinterpret_cast<HMENU>(ID_UWP_LOG), st->hInst, nullptr);
 
             st->adv_ctrls = {p1, p2, p3, p4, st->btn_rename, st->btn_remove, st->log_box};
 
-            st->lbl_status = CreateWindowExW(0, L"STATIC", L"Ready — 42 Windows 8-11 UWP components cataloged.",
+            st->lbl_status = CreateWindowExW(0, L"STATIC", L"Ready — 42 Windows 8-11 UWP components cataloged + Full UWP sweep ready.",
                 WS_CHILD | WS_VISIBLE, 14, 548, 876, 20, hwnd, reinterpret_cast<HMENU>(ID_UWP_STATUS), st->hInst, nullptr);
 
             apply_font_to_children(hwnd, get_ui_font());
@@ -725,6 +820,28 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
 
+        case WM_DRAWITEM: {
+            auto* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+            if (!dis) break;
+            UINT id = dis->CtlID;
+            if (id == ID_UWP_ACT_REMOVE_ALL) {
+                FillRect(dis->hDC, &dis->rcItem, get_canvas_brush());
+                draw_pro_button(dis, RGB(196, 43, 28), RGB(164, 30, 18), RGB(255, 255, 255), 8, get_fluent_font(12, FW_SEMIBOLD));
+                return TRUE;
+            }
+            if (id == ID_UWP_ACT_DISABLE || id == ID_UWP_ADMIN_BTN) {
+                draw_fluent_button(dis, FluentBtnStyle::Accent, false);
+                return TRUE;
+            }
+            if (id == ID_UWP_ACT_RESTORE) {
+                FillRect(dis->hDC, &dis->rcItem, get_canvas_brush());
+                draw_pro_button(dis, RGB(16, 138, 86), RGB(14, 118, 72), RGB(255, 255, 255), 8, get_fluent_font(12, FW_SEMIBOLD));
+                return TRUE;
+            }
+            draw_fluent_button(dis, FluentBtnStyle::Standard, false);
+            return TRUE;
+        }
+
         case WM_UWP_APPLY_MODE:
             apply_uwp_view_mode(st, hwnd);
             return 0;
@@ -734,12 +851,20 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             EnableWindow(st->btn_disable, TRUE);
             EnableWindow(st->btn_rename, TRUE);
             EnableWindow(st->btn_remove, TRUE);
+            EnableWindow(st->btn_remove_all, TRUE);
             EnableWindow(st->btn_restore, TRUE);
             SetWindowTextW(st->log_box, st->worker_log.c_str());
             reload_uwp_list(st, true);
             SetWindowTextW(st->lbl_status,
-                st->simple_mode ? L"Done! Changes applied safely (click 'Restore All Defaults' anytime to undo)."
-                                : L"Operation completed. Review log above.");
+                st->pending_op == UwpOp::RemoveAllUwp
+                    ? L"Bulk UWP removal completed! Package backup saved in %APPDATA%\\Win32Bridge\\uwp_removed_backup.txt."
+                    : (st->simple_mode ? L"Done! Changes applied safely (click 'Restore All Defaults' anytime to undo)."
+                                       : L"Operation completed. Review log above."));
+            if (st->pending_op == UwpOp::RemoveAllUwp && st->simple_mode) {
+                MessageBoxW(hwnd,
+                    L"Bulk UWP removal finished!\n\nA backup list of removed packages was saved to %APPDATA%\\Win32Bridge\\uwp_removed_backup.txt along with an automatic .w32b rollback snapshot.",
+                    L"Remove ALL UWP Apps Complete", MB_OK | MB_ICONINFORMATION);
+            }
             return 0;
 
         case WM_COMMAND:
@@ -763,12 +888,13 @@ LRESULT CALLBACK uwp_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (ans == IDYES) apply_preset(st, 3);
                     break;
                 }
-                case ID_UWP_UNCHECK_ALL: apply_preset(st, 0); break;
-                case ID_UWP_REFRESH:     reload_uwp_list(st, true); break;
-                case ID_UWP_ACT_DISABLE: start_uwp_op(st, hwnd, UwpOp::Disable); break;
-                case ID_UWP_ACT_RENAME:  start_uwp_op(st, hwnd, UwpOp::Rename); break;
-                case ID_UWP_ACT_REMOVE:  start_uwp_op(st, hwnd, UwpOp::Remove); break;
-                case ID_UWP_ACT_RESTORE: start_uwp_op(st, hwnd, UwpOp::RestoreAll); break;
+                case ID_UWP_UNCHECK_ALL:    apply_preset(st, 0); break;
+                case ID_UWP_REFRESH:        reload_uwp_list(st, true); break;
+                case ID_UWP_ACT_DISABLE:    start_uwp_op(st, hwnd, UwpOp::Disable); break;
+                case ID_UWP_ACT_RENAME:     start_uwp_op(st, hwnd, UwpOp::Rename); break;
+                case ID_UWP_ACT_REMOVE:     start_uwp_op(st, hwnd, UwpOp::Remove); break;
+                case ID_UWP_ACT_REMOVE_ALL: start_uwp_op(st, hwnd, UwpOp::RemoveAllUwp); break;
+                case ID_UWP_ACT_RESTORE:    start_uwp_op(st, hwnd, UwpOp::RestoreAll); break;
             }
             return 0;
 

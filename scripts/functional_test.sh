@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VER="${1:-v3.1.0}"
+VER="${1:-v3.2.0}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
@@ -78,8 +78,8 @@ smoke_gui() {
     "
 }
 
-smoke_gui "Hub (Modern Fluent Simple Mode)"   "--simple"                 "Win32Bridge v3.1.0"
-smoke_gui "Hub (Advanced Mode — 30 Tools)"    "--advanced"               "Win32Bridge v3.1.0"
+smoke_gui "Hub (Modern Fluent Simple Mode)"   "--simple"                 "Win32Bridge v3.2.0"
+smoke_gui "Hub (Advanced Mode — 30 Tools)"    "--advanced"               "Win32Bridge v3.2.0"
 smoke_gui "WinUI 3 Flyout: Quick Settings"    "--applet flyout-controls" "Quick Settings"
 smoke_gui "WinUI 3 Flyout: Wi-Fi Networks"    "--applet flyout-net"      "Available Networks"
 smoke_gui "WinUI 3 Flyout: Display Project"   "--applet flyout-project"  "Project"

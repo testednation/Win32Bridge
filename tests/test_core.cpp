@@ -485,6 +485,24 @@ static void test_v3_snapshots_profiles_and_routes() {
     CHECK(r_rec.matched && r_rec.kind == w32b::RouteKind::BuiltInApplet && r_rec.action == "snapshots");
 }
 
+void test_v32_remove_all_uwp_scripts() {
+    std::string safe_ps = w32b::build_remove_all_uwp_ps_script(true, "C:\\Users\\Test\\uwp_backup.txt");
+    CHECK(safe_ps.find("Remove-AppxPackage -AllUsers") != std::string::npos);
+    CHECK(safe_ps.find("Remove-AppxProvisionedPackage -Online") != std::string::npos);
+    CHECK(safe_ps.find("Microsoft.WindowsStore*") != std::string::npos);
+    CHECK(safe_ps.find("Microsoft.VCLibs*") != std::string::npos);
+    CHECK(safe_ps.find("uwp_backup.txt") != std::string::npos);
+
+    std::string full_ps = w32b::build_remove_all_uwp_ps_script(false, "C:\\Users\\O'Neil\\uwp_backup.txt");
+    CHECK(full_ps.find("Remove-AppxPackage -AllUsers") != std::string::npos);
+    CHECK(full_ps.find("Microsoft.WindowsStore*") == std::string::npos);
+    CHECK(full_ps.find("Microsoft.VCLibs*") != std::string::npos);
+    CHECK(full_ps.find("O''Neil") != std::string::npos);
+
+    std::string reg_ps = w32b::build_reregister_builtin_uwp_ps_script();
+    CHECK(reg_ps.find("Add-AppxPackage -DisableDevelopmentMode -Register") != std::string::npos);
+}
+
 int main() {
     test_uri_parsing();
     test_edge_redirect();
@@ -496,6 +514,7 @@ int main() {
     test_shells_and_portable_profile();
     test_netsh_wifi_parsers_and_simple_mode();
     test_v3_snapshots_profiles_and_routes();
+    test_v32_remove_all_uwp_scripts();
 
     if (g_failures == 0) {
         std::cout << "ALL WIN32BRIDGE CORE TESTS PASSED.\n";
